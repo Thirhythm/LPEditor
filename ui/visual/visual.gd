@@ -6,8 +6,6 @@ class_name EditorVisual
 # 已拆分的部分：坐标换算 → visual_geometry.gd，绘制 → visual_renderer.gd。
 
 const SCROLL_SMOOTH: float = 0.18
-## 命中特效开始 / 结束边界线的像素半径（与长键尾部一致的手感）
-const EFFECT_EDGE_HIT_RADIUS: float = 8.0
 
 var playhead_time: int = 0
 var selected_index: int = -1
@@ -164,6 +162,19 @@ func _update_cursor(pos: Vector2) -> void:
 		return
 	mouse_default_cursor_shape = CURSOR_MOVE if _hit_test_effect(y_to_time(pos.y)) >= 0 else CURSOR_ARROW
 
+# 命中检测的实现集中在 VisualHitTest，这里只保留使用当前几何的快捷入口
+func _hit_test_note(pos: Vector2, track: int) -> int:
+	return VisualHitTest.note_index_at(_geom, pos, track, ChartData.notes)
+
+func _hit_test_hold_tail(pos: Vector2, track: int) -> int:
+	return VisualHitTest.hold_tail_index_at(_geom, pos, track, ChartData.notes)
+
+func _hit_test_effect(time_ms: int) -> int:
+	return VisualHitTest.effect_index_at(time_ms, ChartData.effects)
+
+func _hit_test_effect_edge(pos: Vector2) -> Dictionary:
+	return VisualHitTest.effect_edge_at(_geom, pos, ChartData.effects)
+
 # 左键点击：特效放置优先，其次检测命中音符 / 特效，最后放置新音符或取消选择
 func _on_left_click(pos: Vector2, force_place: bool) -> void:
 	var track := x_to_track(pos.x)
@@ -233,7 +244,7 @@ func place_note(track: int, time_ms: int, note_type: String = "") -> bool:
 	if type.is_empty():
 		return false
 
-	time_ms = _snap_time(time_ms)
+	time_ms = _snap_time(maxi(time_ms, 0))
 	if _note_exists_at(track, time_ms):
 		return false
 
@@ -261,52 +272,6 @@ func _on_right_click(pos: Vector2) -> void:
 	var effect_idx := _hit_test_effect(y_to_time(pos.y))
 	if effect_idx >= 0:
 		_delete_effect(effect_idx)
-
-# 从后往前搜索点击位置的音符（后绘制在上层，优先响应）
-func _hit_test_note(pos: Vector2, track: int) -> int:
-	var track_w: float = size.x / float(ChartDefs.NUM_TRACKS)
-	# 横向容差覆盖整条轨道；纵向按音符自身的绘制高度给（与 _draw_single_note 的 note_h 一致）。
-	# 纵向若也取半个轨道宽，轨道随窗口拉宽后容差会大到几百毫秒，同轨道的远处音符会被误命中。
-	var hit_x: float = track_w * 0.5
-	var hit_y: float = maxf(track_w * 0.2, VisualRenderer.MIN_NOTE_HEIGHT) * 0.5 + 4.0
-	var mid_x: float = (track - 1) * track_w + track_w / 2.0
-
-	for ni in range(ChartData.notes.size() - 1, -1, -1):
-		var note: Dictionary = ChartData.notes[ni]
-		if note.get("column", 1) as int != track:
-			continue
-
-		var nt := note.get("time", 0) as int
-		var ny := time_to_y(nt)
-
-		if ChartDefs.is_hold(note):
-			var dur := note.get("duration", 0) as int
-			var end_y := time_to_y(float(nt + dur))
-			if pos.y >= end_y - 4 and pos.y <= ny + 4:
-				if absf(pos.x - mid_x) < hit_x:
-					return ni
-		else:
-			if absf(ny - pos.y) < hit_y and absf(pos.x - mid_x) < hit_x:
-				return ni
-	return -1
-
-func _hit_test_hold_tail(pos: Vector2, track: int) -> int:
-	var track_w: float = size.x / float(ChartDefs.NUM_TRACKS)
-	var mid_x: float = (track - 1) * track_w + track_w / 2.0
-	if absf(pos.x - mid_x) > track_w * 0.5:
-		return -1
-	for ni in range(ChartData.notes.size() - 1, -1, -1):
-		var note: Dictionary = ChartData.notes[ni]
-		if note.get("column", 1) as int != track:
-			continue
-		if not ChartDefs.is_hold(note):
-			continue
-		var nt := note.get("time", 0) as int
-		var dur := note.get("duration", 0) as int
-		var end_y := time_to_y(float(nt + dur))
-		if absf(pos.y - end_y) < 8.0:
-			return ni
-	return -1
 
 # Delete 键删除选中音符 / 选中特效
 func _unhandled_input(event: InputEvent) -> void:
@@ -396,14 +361,6 @@ func _apply_effect_placement_click(time_ms: int) -> void:
 		emit_signal("effect_end_set", index)
 	queue_redraw()
 
-## 特效命中：时间落在区间内即命中（特效区间横跨全部轨道，作为背景层）
-func _hit_test_effect(time_ms: int) -> int:
-	for ei in range(ChartData.effects.size() - 1, -1, -1):
-		var effect: Dictionary = ChartData.effects[ei]
-		if time_ms >= int(effect.get("time", 0)) and time_ms <= ChartDefs.effect_end_time(effect):
-			return ei
-	return -1
-
 func _delete_effect(index: int) -> void:
 	if index < 0 or index >= ChartData.effects.size():
 		return
@@ -432,27 +389,6 @@ func _delete_effect(index: int) -> void:
 
 	emit_signal("effect_deleted", index)
 	queue_redraw()
-
-## 命中特效的开始 / 结束边界线；返回 { index, mode }，未命中返回空字典。
-## mode 2 = 起始边，3 = 结束边。
-## 两条边都够得着时取更近的那条；落在区间内部时命中半径按区间高度收缩，
-## 这样缩得很短（甚至被拖成 1ms）的区间中间仍留得出拖本体平移的余地。
-func _hit_test_effect_edge(pos: Vector2) -> Dictionary:
-	for ei in range(ChartData.effects.size() - 1, -1, -1):
-		var effect: Dictionary = ChartData.effects[ei]
-		var y_start := time_to_y(float(effect.get("time", 0)))
-		var y_end := time_to_y(float(ChartDefs.effect_end_time(effect)))
-		var radius := EFFECT_EDGE_HIT_RADIUS
-		if pos.y <= maxf(y_start, y_end) and pos.y >= minf(y_start, y_end):
-			radius = minf(EFFECT_EDGE_HIT_RADIUS, absf(y_start - y_end) * 0.35)
-
-		var d_start := absf(pos.y - y_start)
-		var d_end := absf(pos.y - y_end)
-		if d_start <= radius and d_start <= d_end:
-			return {"index": ei, "mode": 2}
-		if d_end <= radius:
-			return {"index": ei, "mode": 3}
-	return {}
 
 ## 与长键同构：按下左键即压一次撤销点并进入拖拽，移动过程中实时改数据。
 ## grab_time 是按下时鼠标所在的时间，整体平移按它做相对位移（抓色带中间时区间不跳）
@@ -483,15 +419,18 @@ func _drag_update_effect(pos: Vector2) -> void:
 				effect["time"] = new_time
 				queue_redraw()
 		2:	# 拖起始边：结束时间固定，区间反向伸缩
-			var end := _drag_effect_original_time + _drag_effect_original_duration
-			var new_time := maxi(mini(target, end - ChartDefs.EFFECT_MIN_DURATION_MS), 0)
-			if effect.get("time", 0) != new_time:
+			var end_ms := _drag_effect_original_time + _drag_effect_original_duration
+			var new_time := maxi(
+				mini(target, end_ms - ChartDefs.EFFECT_MIN_DURATION_MS), 0)
+			var new_duration := maxi(
+				end_ms - new_time, ChartDefs.EFFECT_MIN_DURATION_MS)
+			if effect.get("time", 0) != new_time or effect.get("duration", 0) != new_duration:
 				effect["time"] = new_time
-				effect["duration"] = end - new_time
+				effect["duration"] = new_duration
 				queue_redraw()
 		3:	# 拖结束边：开始时间固定
-			var start := effect.get("time", 0) as int
-			var new_duration := maxi(target - start, ChartDefs.EFFECT_MIN_DURATION_MS)
+			var start_ms := effect.get("time", 0) as int
+			var new_duration := maxi(target - start_ms, ChartDefs.EFFECT_MIN_DURATION_MS)
 			if effect.get("duration", 0) != new_duration:
 				effect["duration"] = new_duration
 				queue_redraw()
@@ -518,8 +457,7 @@ func _drag_update(pos: Vector2) -> void:
 	var note: Dictionary = ChartData.notes[_drag_note_index]
 
 	if _drag_mode == 1:
-		var new_time := y_to_time(pos.y)
-		new_time = _snap_time(new_time)
+		var new_time := _snap_time(y_to_time(pos.y))
 		new_time = maxi(new_time, 0)
 		var new_column := x_to_track(pos.x)
 		new_column = clampi(new_column, 1, ChartDefs.NUM_TRACKS)

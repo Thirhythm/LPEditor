@@ -7,13 +7,19 @@ extends RefCounted
 ## 为什么不用 ResourceLoader：编辑器里用户可以直接挑选任意本地音频文件，
 ## 而这些文件未必被 Godot 导入过（`res://.godot/imported`），所以这里直接读字节流。
 ## 同一份解析结果同时服务于两条路径：
-##   * 播放 —— `to_stream()` 组装 AudioStreamWAV
-##   * 绘制 —— `read()` 给出时长与降采样波形
+##   * 播放 —— `parse()` / `to_stream()` 组装 AudioStreamWAV
+##   * 绘制 —— `parse()` / `read()` 给出时长与降采样波形
+##
+## `parse()` 一次读盘即可同时拿到分析结果与可播放流，AudioManager 缓存它即可，
+## 不要每次播放都重新解析整个文件。
 ##
 ## 纯静态工具，不依赖场景树，便于单独测试。
 
 ## 波形降采样率：每毫秒一个峰值
 const WAVEFORM_RATE: int = 1000
+
+## 波形峰值预聚合倍数：标尺缩小时直接取粗档位，避免逐毫秒扫描整个可见区间
+const WAVEFORM_MIP_FACTORS: Array[int] = [4, 16, 64]
 
 const REASON_OK := "ok"
 const REASON_NOT_FOUND := "file_not_found"
@@ -22,7 +28,30 @@ const REASON_NOT_PCM := "not_pcm"
 const REASON_INVALID_DATA := "invalid_data"
 
 
-## 解析文件为 { ok, reason, duration_ms, sample_rate, channels, waveform }
+## 一次解析：返回 { ok, reason, duration_ms, sample_rate, channels, waveform, stream }
+static func parse(path: String) -> Dictionary:
+	var samples := _load_samples(path)
+	if not samples["ok"]:
+		return _parse_failure(samples["reason"])
+
+	var sample_rate: int = samples["sample_rate"]
+	var channels: int = samples["num_channels"]
+	var bits: int = samples["bits_per_sample"]
+	var raw: PackedByteArray = samples["raw_data"]
+	var total_frames := _frame_count(raw.size(), bits, channels)
+
+	return {
+		"ok": true,
+		"reason": REASON_OK,
+		"duration_ms": _duration_ms(total_frames, sample_rate),
+		"sample_rate": sample_rate,
+		"channels": channels,
+		"waveform": downsample(raw, total_frames, sample_rate, channels, bits),
+		"stream": _stream_from_samples(samples),
+	}
+
+
+## 解析文件为 { ok, reason, duration_ms, sample_rate, channels, waveform }（只做分析，不建流）
 static func read(path: String) -> Dictionary:
 	var samples := _load_samples(path)
 	if not samples["ok"]:
@@ -49,14 +78,7 @@ static func to_stream(path: String) -> AudioStreamWAV:
 	var samples := _load_samples(path)
 	if not samples["ok"]:
 		return null
-
-	var wav := AudioStreamWAV.new()
-	wav.data = samples["raw_data"]
-	wav.format = AudioStreamWAV.FORMAT_16_BITS if samples["bits_per_sample"] == 16 \
-			else AudioStreamWAV.FORMAT_8_BITS
-	wav.mix_rate = samples["sample_rate"]
-	wav.stereo = samples["num_channels"] >= 2
-	return wav
+	return _stream_from_samples(samples)
 
 
 ## 从已导入的 AudioStreamWAV 提取波形（回退路径使用）
@@ -85,42 +107,160 @@ static func downsample(raw_data: PackedByteArray, total_frames: int, sample_rate
 	var num_output := maxi(int(duration_sec * WAVEFORM_RATE), 1)
 	result.resize(num_output)
 
-	var bytes_per_sample := maxi(bits_per_sample / 8, 1)
-	var bytes_per_frame := bytes_per_sample * num_channels
 	var frames_per_output := float(total_frames) / float(num_output)
-	var is_16bit := bits_per_sample == 16
+	var bytes_per_frame := maxi(bits_per_sample / 8, 1) * num_channels
+	var available_frames := raw_data.size() / maxi(bytes_per_frame, 1)
+	var scan_frames := mini(total_frames, available_frames)
 
-	for i in range(num_output):
-		var start_frame := int(i * frames_per_output)
-		var end_frame := int(min(float(total_frames), (i + 1) * frames_per_output))
-		var peak: float = 0.0
-
-		# 在该时间窗口内取最大峰值
-		for f in range(start_frame, end_frame):
-			var offset := f * bytes_per_frame
-			if offset + bytes_per_frame > raw_data.size():
-				break
-			var frame_sum: float = 0.0
-			for ch in range(num_channels):
-				frame_sum += _sample_at(raw_data, offset + ch * bytes_per_sample, is_16bit)
-			peak = maxf(peak, absf(frame_sum / float(num_channels)))
-
-		result[i] = peak
+	if bits_per_sample == 16:
+		_fill_peaks_16(result, raw_data, scan_frames, num_channels, frames_per_output)
+	else:
+		_fill_peaks_8(result, raw_data, scan_frames, num_channels, frames_per_output)
 
 	return result
 
 
+## 为 1ms 波形生成多级峰值 mipmap：返回与 WAVEFORM_MIP_FACTORS 一一对应的数组
+static func build_waveform_mips(samples: PackedFloat32Array) -> Array[PackedFloat32Array]:
+	var mips: Array[PackedFloat32Array] = []
+	var current := samples
+	for factor in WAVEFORM_MIP_FACTORS:
+		current = _max_pool(current, factor)
+		mips.append(current)
+	return mips
+
+
 # --- 内部 ---
 
-static func _sample_at(data: PackedByteArray, offset: int, is_16bit: bool) -> float:
-	if is_16bit:
-		# 16-bit 小端序
-		var s16 := (data[offset + 1] << 8) | data[offset]
-		if s16 >= 32768:
-			s16 -= 65536
-		return float(s16) / 32768.0
-	# 8-bit 无符号
-	return float(data[offset]) / 128.0 - 1.0
+## 16-bit 小端序 PCM：在整数域取每帧（多声道平均）峰值的绝对值，循环结束后再归一化。
+## 直接按字节读写并内联符号扩展，避免逐采样调用函数与浮点运算。
+static func _fill_peaks_16(result: PackedFloat32Array, raw: PackedByteArray,
+		scan_frames: int, channels: int, frames_per_output: float) -> void:
+	if channels == 1:
+		for i in range(result.size()):
+			var start := int(float(i) * frames_per_output)
+			var end := mini(int(float(i + 1) * frames_per_output), scan_frames)
+			var peak := 0
+			var offset := start * 2
+			for _f in range(start, end):
+				var value := raw[offset] | (raw[offset + 1] << 8)
+				if value >= 32768:
+					value = 65536 - value
+				if value > peak:
+					peak = value
+				offset += 2
+			result[i] = float(peak) / 32768.0
+		return
+
+	if channels == 2:
+		for i in range(result.size()):
+			var start := int(float(i) * frames_per_output)
+			var end := mini(int(float(i + 1) * frames_per_output), scan_frames)
+			var peak := 0
+			var offset := start * 4
+			for _f in range(start, end):
+				var left := raw[offset] | (raw[offset + 1] << 8)
+				if left >= 32768:
+					left -= 65536
+				var right := raw[offset + 2] | (raw[offset + 3] << 8)
+				if right >= 32768:
+					right -= 65536
+				var value := absi(left + right)
+				if value > peak:
+					peak = value
+				offset += 4
+			result[i] = float(peak) / 65536.0
+		return
+
+	var scale := 1.0 / (32768.0 * float(channels))
+	for i in range(result.size()):
+		var start := int(float(i) * frames_per_output)
+		var end := mini(int(float(i + 1) * frames_per_output), scan_frames)
+		var peak := 0
+		var offset := start * channels * 2
+		for _f in range(start, end):
+			var sum := 0
+			for _ch in range(channels):
+				var sample := raw[offset] | (raw[offset + 1] << 8)
+				if sample >= 32768:
+					sample -= 65536
+				sum += sample
+				offset += 2
+			var value := absi(sum)
+			if value > peak:
+				peak = value
+		result[i] = float(peak) * scale
+
+
+## 8-bit 无符号 PCM：与 16-bit 同理，值域先平移到 [-128, 127] 再取整数峰值
+static func _fill_peaks_8(result: PackedFloat32Array, raw: PackedByteArray,
+		scan_frames: int, channels: int, frames_per_output: float) -> void:
+	if channels == 1:
+		for i in range(result.size()):
+			var start := int(float(i) * frames_per_output)
+			var end := mini(int(float(i + 1) * frames_per_output), scan_frames)
+			var peak := 0
+			for f in range(start, end):
+				var value := absi(int(raw[f]) - 128)
+				if value > peak:
+					peak = value
+			result[i] = float(peak) / 128.0
+		return
+
+	if channels == 2:
+		for i in range(result.size()):
+			var start := int(float(i) * frames_per_output)
+			var end := mini(int(float(i + 1) * frames_per_output), scan_frames)
+			var peak := 0
+			for f in range(start, end):
+				var value := absi(int(raw[f * 2]) + int(raw[f * 2 + 1]) - 256)
+				if value > peak:
+					peak = value
+			result[i] = float(peak) / 256.0
+		return
+
+	var scale := 1.0 / (128.0 * float(channels))
+	for i in range(result.size()):
+		var start := int(float(i) * frames_per_output)
+		var end := mini(int(float(i + 1) * frames_per_output), scan_frames)
+		var peak := 0
+		for f in range(start, end):
+			var sum := 0
+			var base := f * channels
+			for ch in range(channels):
+				sum += int(raw[base + ch]) - 128
+			var value := absi(sum)
+			if value > peak:
+				peak = value
+		result[i] = float(peak) * scale
+
+
+static func _max_pool(samples: PackedFloat32Array, factor: int) -> PackedFloat32Array:
+	if samples.is_empty() or factor <= 1:
+		return samples
+	var count := int(ceil(float(samples.size()) / float(factor)))
+	var pooled := PackedFloat32Array()
+	pooled.resize(count)
+	for i in range(count):
+		var start := i * factor
+		var end := mini(start + factor, samples.size())
+		var peak := 0.0
+		for j in range(start, end):
+			var value := samples[j]
+			if value > peak:
+				peak = value
+		pooled[i] = peak
+	return pooled
+
+
+static func _stream_from_samples(samples: Dictionary) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.data = samples["raw_data"]
+	wav.format = AudioStreamWAV.FORMAT_16_BITS if samples["bits_per_sample"] == 16 \
+			else AudioStreamWAV.FORMAT_8_BITS
+	wav.mix_rate = samples["sample_rate"]
+	wav.stereo = samples["num_channels"] >= 2
+	return wav
 
 
 static func _frame_count(data_size: int, bits_per_sample: int, num_channels: int) -> int:
@@ -143,6 +283,12 @@ static func _failure(reason: String) -> Dictionary:
 		"channels": 0,
 		"waveform": PackedFloat32Array(),
 	}
+
+
+static func _parse_failure(reason: String) -> Dictionary:
+	var failure := _failure(reason)
+	failure["stream"] = null
+	return failure
 
 
 ## 打开文件并读出 PCM 采样数据，返回 { ok, reason, sample_rate, num_channels,

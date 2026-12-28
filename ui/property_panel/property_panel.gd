@@ -62,6 +62,7 @@ var selected_effect_index: int = -1
 var _is_expanded: bool = true
 var _mode: int = 0	# 0: meta, 1: note
 var _text_undo_pushed: bool = false
+var _jacket_loaded_path: String = ""
 
 func _ready() -> void:
 	_apply_meta_ranges()
@@ -215,7 +216,7 @@ func _refresh_note_fields() -> void:
 	_note_type_option.select(ChartDefs.note_type_index(ntype))
 	_note_type_option.set_block_signals(false)
 
-	_note_time_spin.set_value_no_signal(selected_note.get("time", 0) as float)
+	_note_time_spin.set_value_no_signal(float(selected_note.get("time", 0) as int))
 	_note_column_spin.set_value_no_signal(selected_note.get("column", 1) as float)
 
 	var is_hold := ntype == ChartDefs.NOTE_TYPE_HOLD
@@ -257,6 +258,8 @@ func _on_toggle_pressed() -> void:
 
 signal panel_toggled(expanded: bool)
 signal meta_changed()
+## 只影响轨道区网格线的设置变化（BPM / 量化 / 吸附），主控制器据此仅重绘轨道区
+signal grid_changed()
 signal note_changed(index: int)
 signal effect_changed(index: int)
 signal jacket_browse_requested()
@@ -317,16 +320,22 @@ func _on_jacket_path_changed(new_text: String) -> void:
 ## 读不出来时清空预览，避免上一次的曲绘残留在面板上。
 func _update_jacket_display() -> void:
 	var path := ChartData.jacket_path
+	# 同一张曲绘不重复解码：刷新元数据字段（如改标题、切模式）时会频繁走到这里
+	if not path.is_empty() and path == _jacket_loaded_path and _jacket_display.texture != null:
+		return
 	# 先判存在：路径框是逐字输入的，中间状态会让 Image.load() 往控制台刷报错
 	if path.is_empty() or not FileAccess.file_exists(path):
 		_jacket_display.texture = null
+		_jacket_loaded_path = ""
 		return
 
 	var image := Image.new()
 	if image.load(path) != OK:
 		_jacket_display.texture = null
+		_jacket_loaded_path = ""
 		return
 	_jacket_display.texture = ImageTexture.create_from_image(image)
+	_jacket_loaded_path = path
 
 func _on_jacket_browse_pressed() -> void:
 	emit_signal("jacket_browse_requested")
@@ -343,6 +352,7 @@ func _on_bpm_changed(value: float) -> void:
 	EditorState.push_undo_state()
 	ChartData.bpm = value
 	emit_signal("meta_changed")
+	emit_signal("grid_changed")
 
 func _on_artist_changed(new_text: String) -> void:
 	_push_text_undo()
@@ -404,11 +414,13 @@ func _on_quantize_changed(index: int) -> void:
 	EditorState.push_undo_state()
 	EditorState.quantize_denominator = ChartDefs.quantize_denominator_at(index)
 	emit_signal("meta_changed")
+	emit_signal("grid_changed")
 
 func _on_snap_toggled(button_pressed: bool) -> void:
 	EditorState.push_undo_state()
 	EditorState.snap_enabled = button_pressed
 	emit_signal("meta_changed")
+	emit_signal("grid_changed")
 
 # --- 音符属性编辑回调 ---
 
@@ -432,6 +444,7 @@ func _on_note_time_changed(value: float) -> void:
 	selected_note["time"] = int(value)
 	if selected_note_index >= 0 and selected_note_index < ChartData.notes.size():
 		ChartData.notes[selected_note_index] = selected_note
+	_note_time_spin.set_value_no_signal(float(selected_note["time"]))
 	emit_signal("note_changed", selected_note_index)
 
 func _on_note_column_changed(value: float) -> void:
@@ -472,10 +485,11 @@ func _on_effect_start_changed(value: float) -> void:
 	if selected_effect.is_empty():
 		return
 	EditorState.push_undo_state()
-	var end := ChartDefs.effect_end_time(selected_effect)
-	var start := int(value)
-	selected_effect["time"] = start
-	selected_effect["duration"] = maxi(end - start, ChartDefs.EFFECT_MIN_DURATION_MS)
+	var end_ms := ChartDefs.effect_end_time(selected_effect)
+	var new_start := int(value)
+	selected_effect["time"] = new_start
+	selected_effect["duration"] = maxi(
+		end_ms - new_start, ChartDefs.EFFECT_MIN_DURATION_MS)
 	_commit_effect()
 	_refresh_effect_fields()
 
@@ -484,8 +498,8 @@ func _on_effect_end_changed(value: float) -> void:
 	if selected_effect.is_empty():
 		return
 	EditorState.push_undo_state()
-	var start := selected_effect.get("time", 0) as int
-	selected_effect["duration"] = maxi(int(value) - start, ChartDefs.EFFECT_MIN_DURATION_MS)
+	var start_ms := selected_effect.get("time", 0) as int
+	selected_effect["duration"] = maxi(int(value) - start_ms, ChartDefs.EFFECT_MIN_DURATION_MS)
 	_commit_effect()
 	_refresh_effect_fields()
 

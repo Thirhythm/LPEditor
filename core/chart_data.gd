@@ -35,6 +35,8 @@ static var effects: Array[Dictionary] = []			# 特效列表（导出为与 HitOb
 # --- 音频分析结果（由 AudioManager 填充）---
 static var audio_duration_ms: int = 0
 static var waveform_samples: PackedFloat32Array = []	# 降采样波形，每元素为该毫秒峰值 [0,1]
+## 波形的预聚合档位（4 / 16 / 64 ms 峰值），由 set_audio_analysis() 同步生成，供标尺按缩放选用
+static var waveform_mips: Array[PackedFloat32Array] = []
 
 # --- 当前文件 ---
 static var current_file_path: String = ""
@@ -52,6 +54,26 @@ static func has_jacket() -> bool:
 static func clear_audio_analysis() -> void:
 	audio_duration_ms = 0
 	waveform_samples = PackedFloat32Array()
+	waveform_mips.clear()
+
+
+## 写入音频分析结果（时长 + 1ms 波形），并一次性生成标尺用的预聚合档位
+static func set_audio_analysis(duration_ms_value: int, waveform: PackedFloat32Array) -> void:
+	audio_duration_ms = duration_ms_value
+	waveform_samples = waveform
+	waveform_mips = WavReader.build_waveform_mips(waveform)
+
+
+## 取指定聚合倍数的波形峰值序列：1 返回原始 1ms 序列，其余取 WAVEFORM_MIP_FACTORS 中的档位
+static func get_waveform_mip(factor: int) -> PackedFloat32Array:
+	if factor <= 1:
+		return waveform_samples
+	if waveform_mips.is_empty() and not waveform_samples.is_empty():
+		waveform_mips = WavReader.build_waveform_mips(waveform_samples)
+	var index := WavReader.WAVEFORM_MIP_FACTORS.find(factor)
+	if index < 0 or index >= waveform_mips.size():
+		return PackedFloat32Array()
+	return waveform_mips[index]
 
 
 # --- 生命周期 ---

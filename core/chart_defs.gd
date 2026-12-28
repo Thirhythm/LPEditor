@@ -55,6 +55,7 @@ const MAX_CRYSTAL: int = 999999
 const MIN_CHAPTER: int = 1
 const MAX_CHAPTER: int = 9999
 
+
 # --- 量化 ---
 ## OptionButton 的索引顺序，同时也是面板显示顺序
 const QUANTIZE_DENOMINATORS: Array[int] = [2, 4, 5, 6, 7, 8, 9, 10, 12, 16, 32, 48]

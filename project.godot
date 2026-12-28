@@ -16,6 +16,10 @@ config/features=PackedStringArray("4.8", "Mobile")
 boot_splash/show_image=false
 config/icon="res://icon.svg"
 
+[audio]
+
+driver/output_latency=10
+
 [autoload]
 
 MCPRuntimeProbe="*res://addons/godot_mcp/runtime/mcp_runtime_probe.gd"

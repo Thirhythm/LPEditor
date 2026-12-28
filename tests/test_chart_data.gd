@@ -274,3 +274,17 @@ func test_audio_analysis_can_be_cleared() -> void:
 
 	assert_eq(ChartData.audio_duration_ms, 0)
 	assert_true(ChartData.waveform_samples.is_empty())
+	assert_true(ChartData.waveform_mips.is_empty(), "清空分析结果时预聚合波形也要一并清空")
+
+
+func test_set_audio_analysis_builds_waveform_mips() -> void:
+	var waveform := PackedFloat32Array([0.1, 0.5, 0.2, 0.9, 0.0, 0.3, 0.4, 0.2, 0.8, 0.1])
+	ChartData.set_audio_analysis(1234, waveform)
+
+	assert_eq(ChartData.audio_duration_ms, 1234)
+	assert_eq(ChartData.get_waveform_mip(1).size(), 10)
+	var mip4 := ChartData.get_waveform_mip(4)
+	assert_eq(mip4.size(), 3)
+	assert_true(absf(mip4[0] - 0.9) < 0.001)
+	assert_eq(ChartData.get_waveform_mip(16).size(), 1)
+	assert_true(ChartData.get_waveform_mip(99).is_empty(), "不支持的档位返回空序列")

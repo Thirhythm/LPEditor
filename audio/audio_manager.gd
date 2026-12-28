@@ -24,6 +24,9 @@ var _start_offset_ms: int = 0		# 本次播放从音频的哪个位置开始 (ms)
 ## 上一帧报出去的播放时间 (ms)；-1 表示没在跟踪（暂停/停止/播完）。
 ## 只在这里随播放计时基准一起重置，调用方不用自己记，改计时的地方漏改也不会误触发。
 var _sfx_cursor_ms: int = -1
+## 已解析好的音频流缓存：播放 / 定位直接复用，避免每次按播放都重新读盘解析整个 WAV
+var _cached_stream: AudioStream = null
+var _cached_stream_path: String = ""
 
 
 func _ready() -> void:
@@ -42,7 +45,9 @@ func start_playback(from_ms: int) -> bool:
 	if stream == null:
 		return false
 
-	player.stream = stream
+	# 同一个流反复 play(from) 即可，不必每次重新赋 stream 触发重新绑定
+	if player.stream != stream:
+		player.stream = stream
 	player.play(float(from_ms) / 1000.0)
 	_start_time_ms = Time.get_ticks_msec()
 	_start_offset_ms = from_ms
@@ -83,6 +88,11 @@ func clear_finished() -> void:
 
 ## 播放中跳转到指定位置
 func seek(from_ms: int) -> void:
+	if player.stream == null:
+		var stream := _open_stream()
+		if stream == null:
+			return
+		player.stream = stream
 	player.play(float(from_ms) / 1000.0)
 	_start_time_ms = Time.get_ticks_msec()
 	_start_offset_ms = from_ms
@@ -108,17 +118,26 @@ func advance_note_sfx(to_ms: int, notes: Array[Dictionary]) -> int:
 	return hits
 
 
-## 加载当前音频：优先直接解析 WAV（绕过 .import），失败时回退到 Godot 标准导入流。
-## 结果写入 ChartData.audio_duration_ms / ChartData.waveform_samples。
-func load_audio() -> bool:
+## 清空当前音频的流缓存与分析结果（新建 / 卸载音频时调用）
+func unload_audio() -> void:
+	_clear_stream_cache()
+	player.stream = null
 	ChartData.clear_audio_analysis()
+
+
+## 加载当前音频：优先直接解析 WAV（绕过 .import），失败时回退到 Godot 标准导入流。
+## 结果写入 ChartData.audio_duration_ms / waveform_samples / waveform_mips，
+## 并缓存 AudioStream 供之后播放复用（播放时不再重复读盘解析）。
+func load_audio() -> bool:
+	unload_audio()
 	if not ChartData.has_audio():
 		return false
 
-	var wav := WavReader.read(ChartData.audio_path)
-	if wav["ok"]:
-		ChartData.audio_duration_ms = wav["duration_ms"]
-		ChartData.waveform_samples = wav["waveform"]
+	var parsed := WavReader.parse(ChartData.audio_path)
+	if parsed["ok"]:
+		_cache_stream(parsed["stream"])
+		player.stream = parsed["stream"]
+		ChartData.set_audio_analysis(parsed["duration_ms"], parsed["waveform"])
 		return true
 
 	return _load_imported_stream()
@@ -126,12 +145,27 @@ func load_audio() -> bool:
 
 # --- 内部 ---
 
-## 取得可播放的音频流：WAV 直接解析 → 否则用 Godot 内置加载器
+## 取得可播放的音频流：命中缓存直接复用；未命中时 WAV 直接解析 → 否则用 Godot 内置加载器
 func _open_stream() -> AudioStream:
-	var wav := WavReader.to_stream(ChartData.audio_path)
-	if wav != null:
-		return wav
-	return _open_builtin_stream()
+	if _cached_stream != null and _cached_stream_path == ChartData.audio_path:
+		return _cached_stream
+
+	var stream: AudioStream = WavReader.to_stream(ChartData.audio_path)
+	if stream == null:
+		stream = _open_builtin_stream()
+	if stream != null:
+		_cache_stream(stream)
+	return stream
+
+
+func _cache_stream(stream: AudioStream) -> void:
+	_cached_stream = stream
+	_cached_stream_path = ChartData.audio_path
+
+
+func _clear_stream_cache() -> void:
+	_cached_stream = null
+	_cached_stream_path = ""
 
 
 func _open_builtin_stream() -> AudioStream:
@@ -160,7 +194,10 @@ func _load_imported_stream() -> bool:
 	if duration_sec <= 0.0:
 		return false
 
-	ChartData.audio_duration_ms = int(duration_sec * 1000.0)
+	_cache_stream(stream)
+	player.stream = stream
+	var waveform := PackedFloat32Array()
 	if stream is AudioStreamWAV:
-		ChartData.waveform_samples = WavReader.waveform_from_stream(stream as AudioStreamWAV)
+		waveform = WavReader.waveform_from_stream(stream as AudioStreamWAV)
+	ChartData.set_audio_analysis(int(duration_sec * 1000.0), waveform)
 	return true

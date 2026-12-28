@@ -17,7 +17,7 @@ tests/   针对 core 与可测 UI 逻辑的测试套件
 
 | 类 | 职责 | 关键成员 |
 | --- | --- | --- |
-| `core/chart_data.gd`（`ChartData`） | 一份谱面文档 | 元数据（`title` / `artist` / `vocalist` / `illustrator` / `creator` / `difficulty` / `version` / `bpm` / `preview_ms` / `preview_end_ms` / `crystal` / `chapter`）、`notes` / `effects` / `audio_path` / `jacket_path` / `audio_duration_ms` / `waveform_samples` / `current_file_path`，`to_dict()` / `load_from_dict()` / `get_max_scroll_time()` / `capture_snapshot()` |
+| `core/chart_data.gd`（`ChartData`） | 一份谱面文档 | 元数据（`title` / `artist` / `vocalist` / `illustrator` / `creator` / `difficulty` / `version` / `bpm` / `preview_ms` / `preview_end_ms` / `crystal` / `chapter`）、`notes` / `effects` / `audio_path` / `jacket_path` / `audio_duration_ms` / `waveform_samples` / `waveform_mips` / `current_file_path`，`to_dict()` / `load_from_dict()` / `get_max_scroll_time()` / `capture_snapshot()` / `set_audio_analysis()` / `get_waveform_mip()` |
 | `core/editor_state.gd`（`EditorState`） | 一次编辑会话 | `scroll_time` / `px_per_ms` / `quantize_denominator` / `snap_enabled` / `selected_notes`，`push_undo_state()` / `undo()` / `redo()` / `clamp_scroll()` / `snap_time()` / `mark_saved()` / `is_dirty()` |
 
 选择「类静态成员」而不是 autoload 的原因：
@@ -45,11 +45,12 @@ EditorState.push_undo_state()
 
 ```
 MainEditor（ui/main_editor/main_editor.tscn）
-├─ AudioManager           播放控制 + 音符音效；音频分析结果写入 ChartData
+├─ AudioManager           播放控制 + 音符音效；缓存 AudioStream，分析结果写入 ChartData
+├─ WindowFrame            无边框窗口外框：顶栏拖动、四边 / 四角缩放、最小化 / 最大化还原 / 关闭
+│                         （运行时由 MainEditor 创建，不涉及编辑数据）
 ├─ Panel/…/List, List2    工具列表（ToolList，按钮由场景编排）
 ├─ Panel/…/Toolbar        顶部工具栏：MenuBar + 居中播放控制条（播放/暂停 + 时间显示 + 停止）
-│                          + 右侧自绘窗口控制按钮（最小化 / 最大化还原 / 关闭，窗口无系统标题栏）
-│                          无边框窗口由 MainEditor 处理顶栏拖动与四边 / 四角拖拽缩放
+│                          + 右侧自绘窗口控制按钮（窗口无系统标题栏）
 ├─ Panel/…/Ruler          EditorRuler：波形 + 缩略图 + 播放头
 ├─ Panel/…/Property       PropertyPanel：元数据 / 音符 / 特效 / 设置，折叠展开
 ├─ TrackUI/…/Visual       EditorVisual：轨道编辑区
@@ -61,9 +62,15 @@ MainEditor（ui/main_editor/main_editor.tscn）
 - 特效走同一套模式：`effect_selected` / `effect_deselected` / `effect_start_set` /
   `effect_end_set` / `effect_deleted` 由 `EditorVisual` 发出，`effect_changed` 由 `PropertyPanel` 发出。
 - `PropertyPanel` 通过 `meta_changed` / `note_changed` / `effect_changed` 通知内容变化，
+  其中 BPM / 量化 / 吸附变化会额外发 `grid_changed`，主控制器据此只重绘轨道区的网格线，
+  不再因为每个标题 / 作者按键都全量重绘；
   通过 `jacket_browse_requested` / `audio_browse_requested` / `preview_capture_requested`
   请求主控制器代劳（弹曲绘 / 音频文件对话框、把播放头回填成预览时间）；
   另有 `panel_toggled` 报告折叠状态，目前没有接收方。
+- `MainEditor` 的窗口外壳逻辑拆到 `ui/main_editor/window_frame.gd`（`WindowFrame`）：
+  `MainEditor._ready()` 创建它并传入顶栏与三个窗口按钮，`_input` 里先交给
+  `handle_input()` 处理边缘缩放 / 顶栏拖动 / 指针形状，关闭按钮与 Alt+F4 一样发
+  `close_requested` 走未保存确认。
 - 主控制器不持有数据副本，所有读写都落到 `ChartData` / `EditorState`。
 - 快捷键在 `MainEditor._input` 里集中分发：`Space` 播放/暂停、`Ctrl+S` 保存、`Ctrl+Z` / `Ctrl+Y`
   撤销重做、`G` 与 `1`~`5` 切工具、`D` / `F` / `J` / `K` 在四条轨道的判定线位置放蓝键。
@@ -94,6 +101,15 @@ MainEditor（ui/main_editor/main_editor.tscn）
 - `ParkPanel` 带 `size_flags_vertical = 3`，会吃掉窗口下方的全部余高（最小 470px）：窗口越大
   面板可视区越高、要滚的越少（1080p 下可视 902px，需滚 318px；1440p 下内容全部可见）。
   主内容列的底边由 `_update_layout()` 钉在状态栏上方，否则伸展开后会铺到窗口底被状态栏压住。
+- 音频延迟：`AudioManager.load_audio()` 用 `WavReader.parse()` 一次读盘同时得到可播放流与波形，
+  把流缓存在 `AudioManager` 里（`start_playback` / `seek` 直接复用，不再每次按播放都重新解析
+  整个 WAV），并预先赋给 `AudioStreamPlayer`；换歌 / 新建时由 `unload_audio()` 一起清空。
+  `project.godot` 的 `audio/driver/output_latency` 设为 10ms（默认 15ms）。
+  `WavReader.downsample()` 在整数域内联处理 PCM，`ChartData.set_audio_analysis()` 同步生成
+  4 / 16 / 64ms 的峰值 mipmap，标尺按当前缩放选最细且样本间距约 ≥1px 的档位，缩小时不再逐毫秒扫描。
+- 绘制性能：`VisualRenderer` 在缩放过小时跳过挤在一起的低级网格线；绘制循环内复用局部
+  `scroll` / `px` / `judge_y` 与已算好的长键尾坐标，命中测试统一放在 `VisualHitTest`。
+  播放中 `_on_visual_scroll_changed` 直接返回，不再由标尺与主控制器重复重绘。
 
 ## 5. 特效（Effects）
 
@@ -147,7 +163,7 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 | 开始 / 结束边界线 | 只动被抓的那一端，另一端固定；抓起始边越过结束边时时长收敛到 `EFFECT_MIN_DURATION_MS` | `CURSOR_VSIZE` |
 | 色带内部 | 整个区间平移，时长不变（按按下时的抓取时间做相对位移，抓中间不会跳） | `CURSOR_MOVE` |
 
-边界命中半径 `EFFECT_EDGE_HIT_RADIUS` = 8px，两条边都够得着时取更近的那条；
+边界命中半径 `VisualHitTest.EFFECT_EDGE_HIT_RADIUS` = 8px，两条边都够得着时取更近的那条；
 落在区间内部时半径收缩到带高的 35%，这样被拖短（乃至缩到 1ms）的区间中间仍留得出
 拖本体平移的余地。命中顺序与 `_on_left_click` 一致：长键尾 → 音符 → 特效边界 → 特效本体，
 所以音符压在色带上时光标提示的仍是拖音符。
@@ -155,7 +171,7 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 按下时压一次撤销点，拖动过程中直接改 `ChartData.effects` 并重绘，松开时用
 `effect_adjusted` 通知主控制器刷新面板与状态栏（只是点了一下没真拖动则不通知）。
 
-## 6. visual 三分
+## 6. visual 拆分
 
 原 `visual.gd`（530 行）按职责拆为：
 
@@ -163,6 +179,7 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 | --- | --- | --- |
 | `ui/visual/visual.gd` | 交互：滚轮、点击命中、放置、拖拽、删除、平滑滚动 | 转发几何调用 |
 | `ui/visual/visual_geometry.gd` | 时间 ↔ Y、X ↔ 轨道、可见时间范围、量化吸附 | `EditorState` / `ChartDefs` |
+| `ui/visual/visual_hit_test.gd` | 音符 / 长键尾 / 特效本体 / 特效边界的命中检测（纯查询，可单测） | `ChartData` / `ChartDefs` / `VisualGeometry` |
 | `ui/visual/visual_renderer.gd` | 轨道底色、BPM 网格、音符、判定线 | `ChartData` / `ChartDefs` / `VisualGeometry` |
 
 绘制方法全部为静态方法并接收 `Control` 参数（需要 `get_theme_default_font()`，故不是 `CanvasItem`）。
@@ -172,9 +189,10 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 
 ## 7. 文件读写
 
-`ui/main_editor/chart_io.gd`（`ChartIO`）承担 `.lp` 的读写与 `.lpz` 打包，全部返回
+`core/chart_io.gd`（`ChartIO`）承担 `.lp` 的读写与 `.lpz` 打包，全部返回
 `{ ok, error }` / `{ ok, error, data }`，由 `MainEditor` 决定提示方式。
-它不引用任何节点，因此可脱离界面测试与复用。
+它位于 core 纯逻辑层、不引用任何节点，因此可脱离界面测试与复用；导出随包资源按
+`ASSET_CHUNK_SIZE`（1MB）分块写入 zip，不再把整首音频一次性读进内存。
 
 导出包结构：`chart.lp`（去掉 `AudioPath` / `JacketPath` 的 JSON）+ `audio.<ext>` + `cover.<ext>`。
 
@@ -234,15 +252,15 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
 | --- | --- |
 | `Script/EditorChartState.gd`（autoload） | `core/chart_data.gd` + `core/editor_state.gd` + `core/undo_history.gd` |
 | `Script/Audio/audio_manager.gd` | `audio/audio_manager.gd`（WAV 解析移到 `core/wav_reader.gd`） |
-| `Script/Scene/main_editor.gd` | `ui/main_editor/main_editor.gd`（IO 移到 `chart_io.gd`） |
-| `Script/Widget/visual.gd` | `ui/visual/visual.gd` + `visual_geometry.gd` + `visual_renderer.gd` |
+| `Script/Scene/main_editor.gd` | `ui/main_editor/main_editor.gd`（IO 移到 `core/chart_io.gd`，窗口外壳移到 `ui/main_editor/window_frame.gd`） |
+| `Script/Widget/visual.gd` | `ui/visual/visual.gd` + `visual_geometry.gd` + `visual_hit_test.gd` + `visual_renderer.gd` |
 | `Script/Widget/ruler.gd` | `ui/ruler/ruler.gd` |
 | `Script/Widget/property_panel.gd` | `ui/property_panel/property_panel.gd` |
 | `Script/Widget/list.gd` | `ui/tool_list/tool_list.gd` |
 | `Scene/MainEditor.tscn` | `ui/main_editor/main_editor.tscn` |
 | `Scene/Widget/List.tscn` | `ui/tool_list/tool_list.tscn` |
 | `Scene/Widget/PropertyPanel.tscn` | `ui/property_panel/property_panel.tscn` |
-| `Scene/Widget/Drawer.tscn` | `ui/tool_list/drawer.tscn`（仍未被任何场景引用） |
+| `Scene/Widget/Drawer.tscn` | 已删除（无引用） |
 | `Asset/Icon/*` | `assets/icons/*` |
 
 脚本 uid 在移动中保持不变，因此场景中的 `ext_resource` 引用依然有效（同时已同步 `path` 字段）。
@@ -268,7 +286,6 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
 
 ## 10. 后续可继续拆分的方向
 
-- `property_panel.gd`（约 370 行）可再拆出「元数据段 / 音符段 / 设置段」三个子控件；
+- `property_panel.gd`（约 530 行）可再拆出「元数据段 / 音符段 / 设置段」三个子控件；
 - `EditorVisual` 的拖拽状态机（`_drag_mode` / `_drag_note_index`）可抽成 `VisualDragController`；
-- `tool_list/drawer.tscn` 若确认无用可直接删除；
 - 导出格式若要支持更多资源（如难度分层），建议在 `ChartIO` 内新增打包器而不是回到主控制器。

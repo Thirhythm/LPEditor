@@ -35,24 +35,26 @@ Godot 4.7 谱面编辑器（4 键下落式）：加载音频、在轨道区摆�
 ```
 assets/icons/            图标资源
 audio/                   音频播放
-  audio_manager.gd         播放 / 暂停 / 定位，并把分析结果写入 ChartData
+  audio_manager.gd         播放 / 暂停 / 定位，缓存音频流并把分析结果写入 ChartData
 core/                    纯逻辑层：不依赖场景树，可脱离编辑器测试
   chart_defs.gd            常量与纯函数（轨道、量化、配色、导出校验）
   chart_data.gd            谱面文档：元数据 + 音符 + 序列化（全部静态成员）
+  chart_io.gd              谱面读写与 .lpz 导出（随包资源分块写入）
   editor_state.gd          编辑会话：视口、量化、选区、撤销（全部静态成员）
   undo_history.gd          通用快照式撤销栈
-  wav_reader.gd            WAV(RIFF/PCM) 解析与波形降采样
+  wav_reader.gd            WAV(RIFF/PCM) 单次解析、波形降采样与预聚合档位
 docs/                    架构说明
 tests/                   测试套件（`test_*.gd`，自动发现）
 ui/                      界面层，按功能分目录，场景与脚本放在一起
   theme/                   Studio Slate 主题：slate_tokens.gd 设计 token、slate_theme.gd/.tres 全局 Theme
   main_editor/             main_editor.tscn 主场景 + 控制器
-                           chart_io.gd 谱面读写与 .lpz 导出
+                           window_frame.gd 无边框窗口外框（拖动 / 缩放 / 最大化还原 / 关闭）
   visual/                  轨道编辑区
-                           visual.gd 交互 / visual_geometry.gd 换算 / visual_renderer.gd 绘制
-  ruler/                   顶部标尺：波形、音符缩略图、播放头
+                           visual.gd 交互 / visual_geometry.gd 换算
+                           visual_hit_test.gd 命中检测 / visual_renderer.gd 绘制
+  ruler/                   顶部标尺：波形（按缩放选预聚合档位）、音符缩略图、播放头
   property_panel/          属性面板（元数据 / 音符 / 特效 / 编辑器设置）
-  tool_list/               工具栏列表组件（另含暂未被引用的 drawer.tscn）
+  tool_list/               工具栏列表组件
 ```
 
 ## 架构与数据流
@@ -60,8 +62,8 @@ ui/                      界面层，按功能分目录，场景与脚本放在�
 ```
 ui/*  ──读取/写入──>  ChartData（谱面文档）      静态类
   │                   EditorState（编辑会话）    静态类
-  └──调用──────────>  AudioManager / ChartIO / VisualRenderer / VisualGeometry
-                        └──> WavReader / UndoHistory  （core 纯逻辑）
+  └──调用──────────>  AudioManager / VisualRenderer / VisualGeometry / VisualHitTest
+                        └──> core 纯逻辑：WavReader / ChartIO / UndoHistory / ChartDefs
 ```
 
 - `ChartData` 承载「一份谱面」：元数据、音符、特效、音频时长与波形、当前文件路径。
@@ -79,15 +81,16 @@ ui/*  ──读取/写入──>  ChartData（谱面文档）      静态类
 
 在 Godot 内通过 Godot AI 插件的 `test_run` 工具运行（可指定套件，例如 `suite: "chart_defs"`）。
 
-当前覆盖 5 个套件 / 85 个用例：
+当前覆盖 6 个套件 / 93 个用例：
 
 | 套件 | 覆盖内容 |
 | --- | --- |
 | `chart_defs` | 拍点换算、量化吸附、音符构造、颜色、到达判定线的音符统计、资产路径相对化与还原、特效类型与配色、特效构造与 changed 校正、整数收敛、导出校验 |
-| `chart_data` | 序列化往返、General 元数据字段（含旧 `Producer` 回退与坏值收敛）、资产路径相对化/还原、深拷贝快照、滚动范围计算（音符与特效） |
+| `chart_data` | 序列化往返、General 元数据字段（含旧 `Producer` 回退与坏值收敛）、资产路径相对化/还原、深拷贝快照、滚动范围计算（音符与特效）、音频分析写入与波形预聚合档位 |
 | `editor_state` | 撤销/重做、重做链作废、选区清理、缩放与滚动钳制、未保存更改判定 |
-| `wav_reader` | 波形降采样峰值、缺失文件与非 WAV 数据的错误路径 |
+| `wav_reader` | 波形降采样峰值、预聚合 mipmap、单次解析同时产出可播放流与分析结果、缺失文件与非 WAV 数据的错误路径 |
 | `visual_geometry` | 时间 ↔ Y 换算、轨道命中、可见范围、吸附 |
+| `visual_hit_test` | 音符 / 长键 / 特效本体 / 特效边界的命中与层级优先级 |
 
 ## 代码约定
 

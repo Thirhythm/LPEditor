@@ -43,17 +43,14 @@ static func _draw_track_columns(ci: Control, w: float, h: float) -> void:
 		var bg_alpha: float = 0.035 if i % 2 == 0 else 0.015
 		ci.draw_rect(Rect2(x0, 0, track_w, h), Color(1, 1, 1, bg_alpha), true)
 
-		var label := str(i + 1)
-		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 15)
-		ci.draw_string(font,
-			Vector2(x0 + track_w / 2.0 - label_size.x / 2.0, 19),
-			label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ChartDefs.TRACK_COLORS[i])
+		ci.draw_string(font, Vector2(x0, 19), str(i + 1),
+			HORIZONTAL_ALIGNMENT_CENTER, track_w, 15, ChartDefs.TRACK_COLORS[i])
 
 		if i > 0:
 			ci.draw_line(Vector2(x0, 0), Vector2(x0, h), SlateTokens.BORDER_SUBTLE, 1.0)
 
 
-## BPM 节拍线：小节 / 拍 / 子拍三级
+## BPM 节拍线：小节 / 拍 / 子拍三级；缩放过小时跳过挤在一起的低级线
 static func _draw_grid_lines(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
 	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
 	var step_ms := ChartDefs.snap_ms(ChartData.bpm, denom)
@@ -62,14 +59,28 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, w: float, h: flo
 	var step_start := int(floor(float(visible["start"]) / step_ms))
 	var step_end := int(ceil(float(visible["end"]) / step_ms))
 
+	var px := EditorState.px_per_ms
+	var scroll := EditorState.scroll_time
+	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
+	var minor_gap_px := step_ms * px
+	var beat_gap_px := minor_gap_px * float(denom)
+
 	for step in range(step_start, step_end + 1):
-		var y := geom.time_to_y(float(step) * step_ms)
+		var is_bar := step % (denom * 4) == 0
+		var is_beat := step % denom == 0
+		if not is_bar:
+			if is_beat and beat_gap_px < 3.0:
+				continue
+			if not is_beat and minor_gap_px < 2.0:
+				continue
+
+		var y := judge_y - (float(step) * step_ms - float(scroll)) * px
 		if y < 0.0 or y > h:
 			continue
 
-		if step % (denom * 4) == 0:
+		if is_bar:
 			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.75, 0.78, 0.86, 0.55), 2.0)
-		elif step % denom == 0:
+		elif is_beat:
 			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.55, 0.58, 0.68, 0.42), 1.0)
 		else:
 			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
@@ -80,14 +91,19 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, w: float, h: flo
 ## 特效区间：横跨全部轨道的时间色带，画在网格线之下作为背景层
 static func _draw_effects(ci: Control, geom: VisualGeometry, w: float, h: float,
 		selected_effect_index: int) -> void:
+	var scroll := EditorState.scroll_time
+	var px := EditorState.px_per_ms
+	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
 	for index in range(ChartData.effects.size()):
 		var effect: Dictionary = ChartData.effects[index]
 		var effect_type: String = effect.get("type", "")
 		var color := ChartDefs.effect_color(effect_type)
 		var fill := Color(color.r, color.g, color.b, EFFECT_FILL_ALPHA)
 		var border := Color(color.r, color.g, color.b, EFFECT_BORDER_ALPHA)
-		var y_start := geom.time_to_y(float(effect.get("time", 0)))
-		var y_end := geom.time_to_y(float(ChartDefs.effect_end_time(effect)))
+		var start_ms := effect.get("time", 0) as int
+		var end_ms := ChartDefs.effect_end_time(effect)
+		var y_start := judge_y - (float(start_ms) - float(scroll)) * px
+		var y_end := judge_y - (float(end_ms) - float(scroll)) * px
 
 		if y_start < 0.0 and y_end < 0.0:
 			continue
@@ -121,11 +137,19 @@ static func _draw_notes(ci: Control, geom: VisualGeometry, w: float, h: float,
 	var visible := geom.visible_time_range()
 	var view_start := visible["start"] as int
 	var view_end := visible["end"] as int
+	var scroll := EditorState.scroll_time
+	var px := EditorState.px_per_ms
+	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
+	var notes := ChartData.notes
 
-	for index in range(ChartData.notes.size()):
-		var note: Dictionary = ChartData.notes[index]
+	for index in range(notes.size()):
+		var note: Dictionary = notes[index]
 		var head_time := note.get("time", 0) as int
-		var tail_time := ChartDefs.note_end_time(note)
+		var note_type := note.get("type", "tap") as String
+		var is_hold_note := note_type == ChartDefs.NOTE_TYPE_HOLD and note.has("duration")
+		var tail_time := head_time
+		if is_hold_note:
+			tail_time += note.get("duration", 0) as int
 
 		if tail_time < view_start or head_time > view_end:
 			continue
@@ -134,27 +158,23 @@ static func _draw_notes(ci: Control, geom: VisualGeometry, w: float, h: float,
 		if column < 1 or column > ChartDefs.NUM_TRACKS:
 			continue
 
-		var note_type := note.get("type", "tap") as String
-		var y := geom.time_to_y(head_time)
-		var tail_y := geom.time_to_y(float(tail_time)) if tail_time != head_time else y
-
-		# 普通音符只看头部；长键只要头/尾任一可见，或整条跨越视口，就要绘制
-		if ChartDefs.is_hold(note):
-			if y < 0.0 and tail_y < 0.0:
-				continue
-			if y > h and tail_y > h:
-				continue
-		elif y < 0.0 or y > h:
-			continue
-
+		var y := judge_y - (float(head_time) - float(scroll)) * px
 		var mid_x: float = (column - 1) * track_w + track_w / 2.0
 		var color := ChartDefs.note_color(note_type)
 		var selected := index == selected_index
 
-		# 除长键外都是同一种矩形（heart 与 tap 同形状，只有配色不同）
-		if note_type == ChartDefs.NOTE_TYPE_HOLD:
-			_draw_hold_note(ci, geom, note, y, mid_x, track_w, color, selected)
+		# 普通音符只看头部；长键只要头/尾任一可见，或整条跨越视口，就要绘制
+		if is_hold_note:
+			var tail_y := judge_y - (float(tail_time) - float(scroll)) * px
+			if y < 0.0 and tail_y < 0.0:
+				continue
+			if y > h and tail_y > h:
+				continue
+			_draw_hold_note(ci, y, tail_y, h, mid_x, track_w, color, selected)
 		else:
+			if y < 0.0 or y > h:
+				continue
+			# 除长键外都是同一种矩形（heart 与 tap 同形状，只有配色不同）
 			_draw_single_note(ci, mid_x, y, track_w, color, selected)
 
 
@@ -171,9 +191,8 @@ static func _draw_single_note(ci: Control, mid_x: float, y: float, track_w: floa
 	ci.draw_rect(Rect2(x0, y - note_h / 2.0, note_w, note_h), color, true)
 
 
-static func _draw_hold_note(ci: Control, geom: VisualGeometry, note: Dictionary,
-		y: float, mid_x: float, track_w: float, color: Color, selected: bool) -> void:
-	var tail_y := geom.time_to_y(float(ChartDefs.note_end_time(note)))
+static func _draw_hold_note(ci: Control, y: float, tail_y: float, view_h: float,
+		mid_x: float, track_w: float, color: Color, selected: bool) -> void:
 	var bar_top := maxf(tail_y, 0.0)
 	var bar_h := maxf(y - bar_top, MIN_NOTE_HEIGHT)
 	var bar_w: float = maxf(track_w * 0.4, MIN_NOTE_WIDTH)
@@ -185,7 +204,7 @@ static func _draw_hold_note(ci: Control, geom: VisualGeometry, note: Dictionary,
 		var head_size: float = maxf(bar_w * 1.2, 10.0)
 		ci.draw_rect(Rect2(mid_x - head_size / 2.0, y - 3, head_size, 6), Color.WHITE, true)
 
-	if tail_y >= 0.0 and tail_y <= ci.size.y:
+	if tail_y >= 0.0 and tail_y <= view_h:
 		var tail_size: float = maxf(bar_w * 0.8, 8.0)
 		ci.draw_rect(Rect2(mid_x - tail_size / 2.0, tail_y - 3, tail_size, 6),
 			Color(1, 1, 1, 0.6), true)

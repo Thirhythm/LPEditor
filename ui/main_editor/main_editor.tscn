@@ -11,7 +11,6 @@
 [ext_resource type="Texture2D" uid="uid://dtju3xd22ew03" path="res://assets/icons/stop.svg" id="8_stop"]
 [ext_resource type="PackedScene" uid="uid://bx8x40do7fsr4" path="res://ui/property_panel/property_panel.tscn" id="9_06sh7"]
 [ext_resource type="Texture2D" uid="uid://clqtcegymlc5v" path="res://assets/icons/window-minimize.svg" id="10_winmin"]
-[ext_resource type="Texture2D" uid="uid://5dfuyqh1727p" path="res://assets/icons/window-maximize.svg" id="11_winmax"]
 [ext_resource type="Texture2D" uid="uid://bba5wfhixs3c4" path="res://assets/icons/window-restore.svg" id="12_winrestore"]
 [ext_resource type="Texture2D" uid="uid://crc6cby46u7uv" path="res://assets/icons/window-close.svg" id="13_winclose"]
 

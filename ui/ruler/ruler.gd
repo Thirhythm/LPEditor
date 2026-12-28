@@ -62,10 +62,9 @@ func _draw() -> void:
 	_draw_playhead(w, h)
 	draw_line(Vector2(0, h), Vector2(w, h), SlateTokens.BORDER, 1.0)
 
-# 绘制音频波形：每像素列最大峰值聚合，避免每毫秒一个顶点的性能浪费
+# 绘制音频波形：按缩放选用预聚合档位，每像素列最大峰值聚合，避免逐毫秒扫描
 func _draw_waveform(w: float) -> void:
-	var samples := ChartData.waveform_samples
-	if samples.is_empty():
+	if ChartData.waveform_samples.is_empty():
 		return
 
 	var wave_area_top: float = 4.0
@@ -73,43 +72,49 @@ func _draw_waveform(w: float) -> void:
 	var mid_y := wave_area_top + wave_h / 2.0
 	var half_h := wave_h / 2.0 - 2.0
 
+	var px_per_ms := maxf(EditorState.px_per_ms, 0.001)
+	var scroll_time := EditorState.scroll_time
 	var pad := w * PLAYHEAD_ANCHOR_RATIO
-	var view_start := EditorState.scroll_time - int(pad / EditorState.px_per_ms)
-	var view_end := EditorState.scroll_time + int((w - pad) / EditorState.px_per_ms)
+	var view_start_ms := scroll_time - int(pad / px_per_ms)
+	var view_end_ms := scroll_time + int((w - pad) / px_per_ms)
 
-	var s0 := clampi(view_start, 0, samples.size() - 1)
-	var s1 := clampi(view_end, 0, samples.size() - 1)
+	# 选最细的、每个波形样本至少覆盖约 1 像素的档位，缩小时不再逐毫秒扫描
+	var mip_factor := 1
+	if px_per_ms < 1.0:
+		for factor in WavReader.WAVEFORM_MIP_FACTORS:
+			mip_factor = factor
+			if float(factor) * px_per_ms >= 1.0:
+				break
+	var peaks := ChartData.get_waveform_mip(mip_factor)
+	if peaks.is_empty():
+		return
+
+	var s0 := clampi(int(floor(float(view_start_ms) / float(mip_factor))), 0, peaks.size() - 1)
+	var s1 := clampi(int(ceil(float(view_end_ms) / float(mip_factor))), 0, peaks.size() - 1)
 	if s1 <= s0:
 		return
 
-	var px_per_ms := EditorState.px_per_ms
-	var scroll_time := EditorState.scroll_time
-	var ms_per_px := maxi(1, ceili(1.0 / px_per_ms))
+	var count := s1 - s0 + 1
 	var pts_upper := PackedVector2Array()
 	var pts_lower := PackedVector2Array()
-
-	var t := s0
-	while t <= s1:
-		var x := pad + (t - scroll_time) * px_per_ms
-		var chunk_end := mini(t + ms_per_px, s1 + 1)
-		var peak: float = 0.0
-		for i in range(t, chunk_end):
-			peak = maxf(peak, samples[i])
-
-		var amp := peak * half_h
-		pts_upper.append(Vector2(x, mid_y - amp))
-		pts_lower.append(Vector2(x, mid_y + amp))
-		t = chunk_end
+	pts_upper.resize(count)
+	pts_lower.resize(count)
+	for index in range(count):
+		var sample_ms := float((s0 + index) * mip_factor)
+		var x := pad + (sample_ms - float(scroll_time)) * px_per_ms
+		var amp := peaks[s0 + index] * half_h
+		pts_upper[index] = Vector2(x, mid_y - amp)
+		pts_lower[index] = Vector2(x, mid_y + amp)
 
 	var polygon := PackedVector2Array()
-	polygon.append_array(pts_upper)
-	for i in range(pts_lower.size() - 1, -1, -1):
-		polygon.append(pts_lower[i])
+	polygon.resize(count * 2)
+	for i in range(count):
+		polygon[i] = pts_upper[i]
+		polygon[polygon.size() - 1 - i] = pts_lower[i]
 
 	draw_colored_polygon(polygon, Color(SlateTokens.ACCENT, 0.16))
 	draw_polyline(pts_upper, Color(SlateTokens.ACCENT, 0.55), 1.0)
-	draw_line(Vector2(pad + (s0 - scroll_time) * px_per_ms, mid_y),
-		Vector2(pad + (s1 - scroll_time) * px_per_ms, mid_y),
+	draw_line(Vector2(pts_upper[0].x, mid_y), Vector2(pts_upper[count - 1].x, mid_y),
 		Color(SlateTokens.ACCENT, 0.14), 1.0)
 
 # 绘制四条轨道的音符缩略图
@@ -131,8 +136,10 @@ func _draw_track_thumbnail(w: float) -> void:
 
 	if not notes.is_empty():
 		var pad := w * PLAYHEAD_ANCHOR_RATIO
-		var view_start := EditorState.scroll_time - int(pad / EditorState.px_per_ms)
-		var view_end := EditorState.scroll_time + int((w - pad) / EditorState.px_per_ms)
+		var px_per_ms := EditorState.px_per_ms
+		var scroll_time := EditorState.scroll_time
+		var view_start := scroll_time - int(pad / px_per_ms)
+		var view_end := scroll_time + int((w - pad) / px_per_ms)
 
 		for note in notes:
 			var t := note.get("time", 0) as int
@@ -142,7 +149,7 @@ func _draw_track_thumbnail(w: float) -> void:
 			if col < 0 or col >= ChartDefs.NUM_TRACKS:
 				continue
 
-			var nx := time_to_x(t)
+			var nx := pad + (t - scroll_time) * px_per_ms
 			if nx < 0 or nx > w:
 				continue
 
@@ -152,8 +159,7 @@ func _draw_track_thumbnail(w: float) -> void:
 			var mid_y: float = y0 + track_h / 2.0
 
 			if ChartDefs.is_hold(note):
-				var dur := note.get("duration", 0) as int
-				var end_x := time_to_x(t + dur)
+				var end_x := pad + (t + (note.get("duration", 0) as int) - scroll_time) * px_per_ms
 				var bar_y := mid_y - 2.0
 				draw_rect(Rect2(nx, bar_y, maxf(end_x - nx, 2.0), 4.0), note_color, true)
 			else:
