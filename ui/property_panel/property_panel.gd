@@ -5,8 +5,8 @@ class_name PropertyPanel
 # 支持折叠/展开，分为元数据模式（meta）、音符编辑模式（note）和特效编辑模式（effect）
 # 所有控件均由 Scene/Widget/PropertyPanel.tscn 节点编排，脚本只负责信号连接与数据刷新
 
-const EXPANDED_WIDTH: float = 280.0
-const COLLAPSED_WIDTH: float = 32.0
+const EXPANDED_WIDTH: float = 340.0
+const COLLAPSED_WIDTH: float = 40.0
 
 var selected_note: Dictionary = {}
 var selected_note_index: int = -1

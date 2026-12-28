@@ -9,12 +9,12 @@ extends RefCounted
 
 const MIN_NOTE_HEIGHT: float = 6.0
 const MIN_NOTE_WIDTH: float = 8.0
-const BACKGROUND_COLOR := Color(0.08, 0.08, 0.10)
-const PLAYHEAD_COLOR := Color(0.3, 0.7, 1.0, 0.85)
-const SELECTION_COLOR := Color(1, 1, 1, 0.8)
+const BACKGROUND_COLOR := SlateTokens.TRACK_BG
+const PLAYHEAD_COLOR := Color(SlateTokens.ACCENT, 0.85)
+const SELECTION_COLOR := Color(1, 1, 1, 0.85)
 ## 特效区间的填充 / 边框透明度（颜色按类型取自 ChartDefs.effect_color()）
-const EFFECT_FILL_ALPHA: float = 0.16
-const EFFECT_BORDER_ALPHA: float = 0.9
+const EFFECT_FILL_ALPHA: float = 0.14
+const EFFECT_BORDER_ALPHA: float = 0.85
 
 
 ## 画整块轨道区；selected_index / selected_effect_index 为当前选中项（-1 表示无选中）
@@ -40,17 +40,17 @@ static func _draw_track_columns(ci: Control, w: float, h: float) -> void:
 
 	for i in range(ChartDefs.NUM_TRACKS):
 		var x0: float = i * track_w
-		var bg_alpha: float = 0.12 if i % 2 == 0 else 0.08
+		var bg_alpha: float = 0.035 if i % 2 == 0 else 0.015
 		ci.draw_rect(Rect2(x0, 0, track_w, h), Color(1, 1, 1, bg_alpha), true)
 
 		var label := str(i + 1)
-		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 14)
+		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, 15)
 		ci.draw_string(font,
-			Vector2(x0 + track_w / 2.0 - label_size.x / 2.0, 2),
-			label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ChartDefs.TRACK_COLORS[i])
+			Vector2(x0 + track_w / 2.0 - label_size.x / 2.0, 19),
+			label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ChartDefs.TRACK_COLORS[i])
 
 		if i > 0:
-			ci.draw_line(Vector2(x0, 0), Vector2(x0, h), Color(0.2, 0.2, 0.25), 1.0)
+			ci.draw_line(Vector2(x0, 0), Vector2(x0, h), SlateTokens.BORDER_SUBTLE, 1.0)
 
 
 ## BPM 节拍线：小节 / 拍 / 子拍三级
@@ -68,11 +68,11 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, w: float, h: flo
 			continue
 
 		if step % (denom * 4) == 0:
-			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.7, 0.7, 0.85, 0.95), 2.5)
+			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.75, 0.78, 0.86, 0.55), 2.0)
 		elif step % denom == 0:
-			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.5, 0.55, 0.7, 0.85), 1.5)
+			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.55, 0.58, 0.68, 0.42), 1.0)
 		else:
-			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.45, 0.5, 0.65, 0.7), 1.0)
+			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
 
 
 # --- 特效 ---
@@ -203,4 +203,4 @@ static func _draw_playhead(ci: Control, geom: VisualGeometry, w: float, _h: floa
 	ci.draw_line(Vector2(0, y), Vector2(w, y), PLAYHEAD_COLOR, 2.0)
 	ci.draw_colored_polygon(PackedVector2Array([
 		Vector2(0, y - 5), Vector2(0, y + 5), Vector2(6, y)
-	]), Color(0.3, 0.7, 1.0, 0.90))
+	]), Color(SlateTokens.ACCENT, 0.90))

@@ -3,10 +3,20 @@
 [ext_resource type="Script" uid="uid://cv0o83ugbak7r" path="res://ui/property_panel/property_panel.gd" id="1_ofp4i"]
 
 [node name="PropertyPanel" type="Control" unique_id=1486967502]
-custom_minimum_size = Vector2(280, 0)
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("1_ofp4i")
+
+[node name="Background" type="Panel" parent="." unique_id=785145866]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"PropertySurface"
 
 [node name="HBox" type="HBoxContainer" parent="." unique_id=785145867]
 layout_mode = 1
@@ -46,8 +56,7 @@ layout_mode = 2
 
 [node name="TitleLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1169317035]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "谱面名称"
 
 [node name="TitleEdit" type="LineEdit" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1080047985]
@@ -61,8 +70,7 @@ layout_mode = 2
 
 [node name="JacketLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=867720504]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "曲绘"
 
 [node name="JacketDisplay" type="TextureRect" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2119020857]
@@ -91,8 +99,7 @@ layout_mode = 2
 
 [node name="AudioLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=908002474]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "音频文件"
 
 [node name="AudioPathHBox" type="HBoxContainer" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1055388936]
@@ -114,8 +121,7 @@ layout_mode = 2
 
 [node name="BpmLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=134726102]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "BPM"
 
 [node name="BpmSpin" type="SpinBox" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=109134120]
@@ -130,8 +136,7 @@ layout_mode = 2
 
 [node name="ArtistLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1900847192]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "艺术家 (Artist)"
 
 [node name="ArtistEdit" type="LineEdit" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=257369632]
@@ -145,8 +150,7 @@ layout_mode = 2
 
 [node name="VocalistLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=218228460]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "歌手 (Vocalist)"
 
 [node name="VocalistEdit" type="LineEdit" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1618589270]
@@ -160,8 +164,7 @@ layout_mode = 2
 
 [node name="IllustratorLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000022]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "插画师 (Illustrator)"
 
 [node name="IllustratorEdit" type="LineEdit" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000023]
@@ -175,8 +178,7 @@ layout_mode = 2
 
 [node name="CreatorLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1520315568]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "谱面作者 (Creator)"
 
 [node name="CreatorEdit" type="LineEdit" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1878859880]
@@ -190,8 +192,7 @@ layout_mode = 2
 
 [node name="VersionLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000041]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "版本 (Version)"
 
 [node name="VersionEdit" type="LineEdit" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000042]
@@ -205,8 +206,7 @@ layout_mode = 2
 
 [node name="DifficultyLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=1111303286]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "难度"
 
 [node name="DifficultyOption" type="OptionButton" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=914769834]
@@ -225,8 +225,7 @@ layout_mode = 2
 
 [node name="PreviewLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000025]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "预览开始 (ms)"
 
 [node name="PreviewHBox" type="HBoxContainer" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000026]
@@ -247,8 +246,7 @@ layout_mode = 2
 
 [node name="PreviewEndLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000030]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "预览结束 (ms)"
 
 [node name="PreviewEndHBox" type="HBoxContainer" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000031]
@@ -269,8 +267,7 @@ layout_mode = 2
 
 [node name="CrystalLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000035]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "解锁水晶 (Crystal)"
 
 [node name="CrystalSpin" type="SpinBox" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000036]
@@ -283,8 +280,7 @@ layout_mode = 2
 
 [node name="ChapterLabel" type="Label" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000038]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "章节 (Chapter)"
 
 [node name="ChapterSpin" type="SpinBox" parent="HBox/ContentScroll/Content/MetaContainer" unique_id=2147000039]
@@ -304,8 +300,7 @@ layout_mode = 2
 
 [node name="NoteTypeLabel" type="Label" parent="HBox/ContentScroll/Content/NoteContainer" unique_id=1262409341]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "音符类型"
 
 [node name="NoteTypeOption" type="OptionButton" parent="HBox/ContentScroll/Content/NoteContainer" unique_id=1203780357]
@@ -328,8 +323,7 @@ layout_mode = 2
 
 [node name="NoteTimeLabel" type="Label" parent="HBox/ContentScroll/Content/NoteContainer" unique_id=1197260262]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "判定时间 (ms)"
 
 [node name="NoteTimeSpin" type="SpinBox" parent="HBox/ContentScroll/Content/NoteContainer" unique_id=1668087466]
@@ -342,8 +336,7 @@ layout_mode = 2
 
 [node name="NoteColumnLabel" type="Label" parent="HBox/ContentScroll/Content/NoteContainer" unique_id=1906275511]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "轨道"
 
 [node name="NoteColumnSpin" type="SpinBox" parent="HBox/ContentScroll/Content/NoteContainer" unique_id=1158301116]
@@ -363,8 +356,7 @@ layout_mode = 2
 
 [node name="HoldDurationLabel" type="Label" parent="HBox/ContentScroll/Content/NoteContainer/HoldDurationContainer" unique_id=1892367467]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "持续时间 (ms)"
 
 [node name="HoldDurationSpin" type="SpinBox" parent="HBox/ContentScroll/Content/NoteContainer/HoldDurationContainer" unique_id=1740899854]
@@ -384,8 +376,7 @@ layout_mode = 2
 
 [node name="EffectTypeLabel" type="Label" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000003]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "特效类型"
 
 [node name="EffectTypeOption" type="OptionButton" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000004]
@@ -402,8 +393,7 @@ layout_mode = 2
 
 [node name="EffectStartLabel" type="Label" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000006]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "开始时间 (ms)"
 
 [node name="EffectStartSpin" type="SpinBox" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000007]
@@ -416,8 +406,7 @@ layout_mode = 2
 
 [node name="EffectEndLabel" type="Label" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000009]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "结束时间 (ms)"
 
 [node name="EffectEndSpin" type="SpinBox" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000010]
@@ -430,8 +419,7 @@ layout_mode = 2
 
 [node name="EffectChangedLabel" type="Label" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000012]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "轨道变换 (changed, 4 项)"
 
 [node name="EffectChangedEdit" type="LineEdit" parent="HBox/ContentScroll/Content/EffectContainer" unique_id=2147000013]
@@ -453,8 +441,7 @@ layout_mode = 2
 
 [node name="QuantizeLabel" type="Label" parent="HBox/ContentScroll/Content/SettingsContainer" unique_id=700271109]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "量化"
 
 [node name="QuantizeOption" type="OptionButton" parent="HBox/ContentScroll/Content/SettingsContainer" unique_id=49281761]
@@ -491,8 +478,7 @@ layout_mode = 2
 
 [node name="SnapLabel" type="Label" parent="HBox/ContentScroll/Content/SettingsContainer" unique_id=1334834207]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.6, 0.6509804, 1)
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"FieldLabel"
 text = "音符吸附"
 
 [node name="SnapToggle" type="CheckBox" parent="HBox/ContentScroll/Content/SettingsContainer" unique_id=930942998]

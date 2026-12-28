@@ -43,6 +43,7 @@ core/                    纯逻辑层：不依赖场景树，可脱离编辑器�
 docs/                    架构说明
 tests/                   测试套件（`test_*.gd`，自动发现）
 ui/                      界面层，按功能分目录，场景与脚本放在一起
+  theme/                   Studio Slate 主题：slate_tokens.gd 设计 token、slate_theme.gd/.tres 全局 Theme
   main_editor/             main_editor.tscn 主场景 + 控制器
                            chart_io.gd 谱面读写与 .lpz 导出
   visual/                  轨道编辑区
@@ -91,5 +92,6 @@ ui/*  ──读取/写入──>  ChartData（谱面文档）      静态类
 - 缩进用 **Tab**，换行符 **LF**（与 `.gitattributes` 一致）。
 - 目录与文件名使用 `snake_case`；一个功能一个目录，场景与其脚本同目录。
 - 界面控件一律在场景（`.tscn`）中编排，脚本只做 `@onready` 引用与信号连接，不用 `Control.new()` 搭界面。
+- 界面样式统一走 `ui/theme/`：配色、字号、间距取 `SlateTokens`，控件样式在 `SlateTheme` 中按类型或变体定义（如 `ToolItemButton`、`FieldLabel`、`PropertySurface`），`.tscn` 用 `theme_type_variation` 引用，不再写内联 `theme_override_*`。
 - `core/` 脚本带 `@tool`，便于编辑器内解析与单元测试。
 - 新增 `class_name` 脚本后，让编辑器执行一次文件系统扫描（编辑器重新获得焦点即可）后再引用它。

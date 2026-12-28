@@ -39,9 +39,8 @@ const TRACK_AREA_MAX_HEIGHT_RATIO: float = 0.85
 @onready var list2: ToolList = $"Panel/VBoxContainer/ParkPanel/HBoxContainer/List2"
 @onready var note_items: VBoxContainer = $"Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/NoteItems"
 @onready var action_items: VBoxContainer = $"Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems"
-# ToolList 用「禁用 = 当前工具」表示选中态，而「添加特效」是一次性动作不是常驻工具：
-# 点击后立即恢复可用，否则第一次之后就再也点不动，无法连续添加
-@onready var _effect_button: Button = $"Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems/EffectButton"
+# ToolList 的选中态现在用 toggle 样式表示；「添加特效」是一次性动作不是常驻工具，
+# 点击后立即把选中态还给当前分类的默认条目，避免看起来一直处于选中状态
 @onready var ruler: EditorRuler = $"Panel/VBoxContainer/Ruler"
 @onready var property_panel: PropertyPanel = $"Panel/VBoxContainer/ParkPanel/Property"
 @onready var visual: EditorVisual = $"TrackUI/TrackArea/Visual"
@@ -254,7 +253,7 @@ func _on_list2_item_pressed(index: int) -> void:
 		visual.placement_type = ""
 		if index == ACTION_INDEX_ADD_EFFECT:
 			_begin_add_effect()
-			_effect_button.disabled = false
+			list2.reset_selection()
 		return
 
 	_current_note_type = ChartDefs.tool_note_type(index)

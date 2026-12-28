@@ -1,0 +1,6 @@
+[gd_resource type="Theme" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/theme/slate_theme.gd" id="1_slate"]
+
+[resource]
+script = ExtResource("1_slate")

@@ -46,13 +46,12 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_bottom = -39.0
+offset_bottom = -44.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="MenuBar" type="MenuBar" parent="Panel/VBoxContainer" unique_id=2130764045]
 layout_mode = 2
-flat = true
 
 [node name="File" type="PopupMenu" parent="Panel/VBoxContainer/MenuBar" unique_id=663633255]
 title = "文件"
@@ -102,7 +101,7 @@ item_1/text = "访问项目仓库"
 item_1/id = 1
 
 [node name="Ruler" type="Control" parent="Panel/VBoxContainer" unique_id=1379985823]
-custom_minimum_size = Vector2(0, 100)
+custom_minimum_size = Vector2(0, 116)
 layout_mode = 2
 script = ExtResource("3_k3cff")
 
@@ -111,17 +110,25 @@ custom_minimum_size = Vector2(0, 470)
 layout_mode = 2
 size_flags_vertical = 3
 
+[node name="ToolDock" type="Panel" parent="Panel/VBoxContainer/ParkPanel" unique_id=2114008497]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 260.0
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"ToolDock"
+
 [node name="HBoxContainer" type="HBoxContainer" parent="Panel/VBoxContainer/ParkPanel" unique_id=1746567729]
 layout_mode = 0
 offset_right = 4.0
 
 [node name="List" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer" unique_id=767966043 instance=ExtResource("4_sv8ax")]
-custom_minimum_size = Vector2(70, 0)
+custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 
 [node name="NoteButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List" unique_id=1597960508]
 layout_mode = 2
-disabled = true
 text = "音符"
 icon = ExtResource("5_uptup")
 icon_alignment = 1
@@ -135,7 +142,7 @@ icon_alignment = 1
 vertical_icon_alignment = 0
 
 [node name="List2" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer" unique_id=1464244148 instance=ExtResource("4_sv8ax")]
-custom_minimum_size = Vector2(150, 0)
+custom_minimum_size = Vector2(172, 0)
 layout_mode = 2
 
 [node name="NoteItems" type="VBoxContainer" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2" unique_id=138813068]
@@ -144,7 +151,6 @@ size_flags_horizontal = 3
 
 [node name="SelectButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/NoteItems" unique_id=1523191808]
 layout_mode = 2
-disabled = true
 text = "选择"
 
 [node name="TapButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/NoteItems" unique_id=900250247]
@@ -187,9 +193,21 @@ anchors_preset = 11
 anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -280.0
+offset_left = -340.0
 grow_horizontal = 0
 grow_vertical = 2
+
+[node name="StatusBarBg" type="Panel" parent="Panel" unique_id=324373180]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -44.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"StatusBarPanel"
 
 [node name="HBoxContainer" type="HBoxContainer" parent="Panel" unique_id=324373183]
 layout_mode = 1
@@ -197,12 +215,16 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -39.0
+offset_left = 16.0
+offset_top = -44.0
+offset_right = -16.0
 grow_horizontal = 2
 grow_vertical = 0
 
 [node name="Label" type="Label" parent="Panel/HBoxContainer" unique_id=1086441211]
 layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"StatusLabel"
 text = "就绪."
 
 [node name="TrackUI" type="Control" parent="." unique_id=1609602266]
@@ -211,10 +233,10 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 220.0
+offset_left = 260.0
 offset_top = 130.0
-offset_right = -280.0
-offset_bottom = -39.0
+offset_right = -340.0
+offset_bottom = -44.0
 grow_horizontal = 2
 grow_vertical = 2
 

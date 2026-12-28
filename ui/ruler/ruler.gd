@@ -4,9 +4,9 @@ class_name EditorRuler
 # Ruler 组件：编辑器顶部的轨道概览，包含波形、音符缩略图、播放头和时间指示器
 # 播放头固定在视口 PLAYHEAD_ANCHOR_RATIO 位置处
 
-const RULER_HEIGHT: float = 100.0
-const THUMBNAIL_HEIGHT: float = 60.0
-const TIME_INDICATOR_HEIGHT: float = 40.0
+const RULER_HEIGHT: float = 116.0
+const THUMBNAIL_HEIGHT: float = 68.0
+const TIME_INDICATOR_HEIGHT: float = 48.0
 const PLAYHEAD_ANCHOR_RATIO: float = 0.15
 const SMOOTH_FACTOR: float = 0.18
 
@@ -57,12 +57,12 @@ func _draw() -> void:
 	var w: float = size.x
 	var h: float = RULER_HEIGHT
 
-	draw_rect(Rect2(0, 0, w, h), Color(0.12, 0.12, 0.14), true)
+	draw_rect(Rect2(0, 0, w, h), SlateTokens.SUNKEN, true)
 	_draw_waveform(w)
 	_draw_track_thumbnail(w)
 	_draw_playhead(w, h)
 	_draw_time_indicator(w, h)
-	draw_line(Vector2(0, h), Vector2(w, h), Color(0.3, 0.3, 0.3), 1.0)
+	draw_line(Vector2(0, h), Vector2(w, h), SlateTokens.BORDER, 1.0)
 
 # 绘制音频波形：每像素列最大峰值聚合，避免每毫秒一个顶点的性能浪费
 func _draw_waveform(w: float) -> void:
@@ -108,11 +108,11 @@ func _draw_waveform(w: float) -> void:
 	for i in range(pts_lower.size() - 1, -1, -1):
 		polygon.append(pts_lower[i])
 
-	draw_colored_polygon(polygon, Color(0.25, 0.55, 0.85, 0.28))
-	draw_polyline(pts_upper, Color(0.35, 0.65, 0.95, 0.50), 1.0)
+	draw_colored_polygon(polygon, Color(SlateTokens.ACCENT, 0.16))
+	draw_polyline(pts_upper, Color(SlateTokens.ACCENT, 0.55), 1.0)
 	draw_line(Vector2(pad + (s0 - scroll_time) * px_per_ms, mid_y),
 		Vector2(pad + (s1 - scroll_time) * px_per_ms, mid_y),
-		Color(0.25, 0.55, 0.85, 0.20), 1.0)
+		Color(SlateTokens.ACCENT, 0.14), 1.0)
 
 # 绘制四条轨道的音符缩略图
 func _draw_track_thumbnail(w: float) -> void:
@@ -128,8 +128,8 @@ func _draw_track_thumbnail(w: float) -> void:
 		draw_rect(Rect2(0, y0, w, track_h), ChartDefs.TRACK_COLORS[i], false, 1.0)
 
 		var label := str(col)
-		draw_string(font, Vector2(3, y0 + 1), label,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ChartDefs.TRACK_COLORS[i])
+		draw_string(font, Vector2(4, y0 + 13), label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ChartDefs.TRACK_COLORS[i])
 
 	if not notes.is_empty():
 		var pad := w * PLAYHEAD_ANCHOR_RATIO
@@ -165,10 +165,10 @@ func _draw_track_thumbnail(w: float) -> void:
 # 绘制播放头竖线，固定在锚点位置不随滚动移动
 func _draw_playhead(w: float, h: float) -> void:
 	var x := w * PLAYHEAD_ANCHOR_RATIO
-	draw_line(Vector2(x, 0), Vector2(x, h), Color(0.3, 0.7, 1.0), 2.0)
+	draw_line(Vector2(x, 0), Vector2(x, h), SlateTokens.ACCENT, 2.0)
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(x - 5, 0), Vector2(x + 5, 0), Vector2(x, 6)
-	]), Color(0.3, 0.7, 1.0))
+	]), SlateTokens.ACCENT)
 
 # 绘制底部的时间显示区域
 func _draw_time_indicator(w: float, h: float) -> void:
@@ -176,20 +176,20 @@ func _draw_time_indicator(w: float, h: float) -> void:
 	var font := get_theme_default_font()
 
 	draw_line(Vector2(0, indicator_y - 2), Vector2(w, indicator_y - 2),
-		Color(0.25, 0.25, 0.25), 1.0)
+		SlateTokens.BORDER_SUBTLE, 1.0)
 
 	var cur_time := EditorState.scroll_time
 	var total_sec := cur_time / 1000
 	var time_label := "%d:%02d.%03d" % [total_sec / 60, total_sec % 60, cur_time % 1000]
 
-	var label_size := font.get_string_size(time_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 18)
+	var label_size := font.get_string_size(time_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 20)
 	draw_string(font, Vector2((w - label_size.x) / 2.0, indicator_y), time_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.8, 0.85, 0.95))
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 20, SlateTokens.TEXT_PRIMARY)
 
 	var ms_label := "%d ms" % cur_time
-	var ms_size := font.get_string_size(ms_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
-	draw_string(font, Vector2((w - ms_size.x) / 2.0, indicator_y + 18), ms_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.5, 0.55, 0.6))
+	var ms_size := font.get_string_size(ms_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
+	draw_string(font, Vector2((w - ms_size.x) / 2.0, indicator_y + 20), ms_label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SlateTokens.TEXT_SECONDARY)
 
 # 滚轮缩放与滚动
 func _input(event: InputEvent) -> void:

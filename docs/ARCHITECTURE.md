@@ -244,7 +244,26 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
 
 脚本 uid 在移动中保持不变，因此场景中的 `ext_resource` 引用依然有效（同时已同步 `path` 字段）。
 
-## 9. 后续可继续拆分的方向
+## 9. 主题与样式（Studio Slate）
+
+界面采用「录音棚静灰」主题：中性深色、低饱和、2–4px 小圆角、1px 硬边框，强调色 `#58c4dd` 只用于焦点、选中指示与播放头，颜色留给轨道区的音符与特效。
+
+| 文件 | 内容 |
+| --- | --- |
+| `ui/theme/slate_tokens.gd` | 设计 token：表面层级、文字、强调色、字号、圆角与内边距（`SlateTokens`） |
+| `ui/theme/slate_theme.gd` | `SlateTheme`（`@tool extends Theme`）：`_init()` 里把 token 组装成完整 Theme |
+| `ui/theme/slate_theme.tres` | 全局主题资源，只挂 `slate_theme.gd`，由 `project.godot` 的 `gui/theme/custom` 加载 |
+
+- 控件样式全部通过 Theme 类型或**类型变体**下发，`.tscn` 只写 `theme_type_variation`：
+  - `ToolItemButton`（Button 变体）：工具列表按钮；normal 融进左侧 `ToolDock` 面板，hover 提亮为 `RAISED`，选中（pressed）用 3px 左侧强调色条。
+  - `FieldLabel`（Label 变体）：属性面板字段标签，11px 次文字色。
+  - `StatusLabel`（Label 变体）：底部状态栏文字。
+  - `PropertySurface` / `ToolDock` / `StatusBarPanel`（Panel 变体）：属性面板、左侧工具栏、状态栏的背景与单边分隔线。
+- 自绘区域（`visual_renderer.gd`、`ruler.gd`）直接引用 `SlateTokens`，不再各自硬编码底色 / 播放头颜色。
+- `ToolList` 的选中态改为 `toggle_mode` + `ButtonGroup`，`toggled` 只在按下时派发 `item_pressed`；`disabled` 只留给真正不可用的条目（如「变速」）。「添加特效」是一次性动作，`MainEditor._on_list2_item_pressed` 在触发后调用 `list2.reset_selection()` 归还选中态。
+- 背景布局：`ToolDock` 固定贴左 260px（与 `List` 88 + `List2` 172 对齐），属性面板宽 340px，属性面板的 `Background` 铺满其矩形，状态栏由 `StatusBarBg` 垫底；`MainEditor._update_layout()` 量取的基准节点未变，轨道区 offsets 照旧。
+
+## 10. 后续可继续拆分的方向
 
 - `property_panel.gd`（约 370 行）可再拆出「元数据段 / 音符段 / 设置段」三个子控件；
 - `EditorVisual` 的拖拽状态机（`_drag_mode` / `_drag_note_index`）可抽成 `VisualDragController`；
