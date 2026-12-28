@@ -166,9 +166,6 @@ func _draw_track_thumbnail(w: float) -> void:
 func _draw_playhead(w: float, h: float) -> void:
 	var x := w * PLAYHEAD_ANCHOR_RATIO
 	draw_line(Vector2(x, 0), Vector2(x, h), SlateTokens.ACCENT, 2.0)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(x - 5, 0), Vector2(x + 5, 0), Vector2(x, 6)
-	]), SlateTokens.ACCENT)
 
 # 绘制底部的时间显示区域
 func _draw_time_indicator(w: float, h: float) -> void:

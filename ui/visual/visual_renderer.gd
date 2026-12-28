@@ -201,6 +201,3 @@ static func _draw_hold_note(ci: Control, geom: VisualGeometry, note: Dictionary,
 static func _draw_playhead(ci: Control, geom: VisualGeometry, w: float, _h: float) -> void:
 	var y := geom.judge_line_y()
 	ci.draw_line(Vector2(0, y), Vector2(w, y), PLAYHEAD_COLOR, 2.0)
-	ci.draw_colored_polygon(PackedVector2Array([
-		Vector2(0, y - 5), Vector2(0, y + 5), Vector2(6, y)
-	]), Color(SlateTokens.ACCENT, 0.90))
