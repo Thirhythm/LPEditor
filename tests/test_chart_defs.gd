@@ -17,6 +17,14 @@ func test_beat_ms_uses_bpm() -> void:
 func test_beat_ms_falls_back_on_invalid_bpm() -> void:
 	assert_eq(ChartDefs.beat_ms(0.0), ChartDefs.beat_ms(ChartDefs.DEFAULT_BPM))
 	assert_eq(ChartDefs.beat_ms(-10.0), ChartDefs.beat_ms(ChartDefs.DEFAULT_BPM))
+	assert_eq(ChartDefs.sanitize_bpm("abc"), ChartDefs.DEFAULT_BPM)
+
+
+func test_beat_ms_supports_decimal_bpm() -> void:
+	# 62.5 BPM → 960ms/拍，1/4 量化每格 240ms
+	assert_eq(ChartDefs.beat_ms(62.5), 960.0)
+	assert_eq(ChartDefs.snap_ms(62.5, 4), 240.0)
+	assert_eq(ChartDefs.snap_time(250, 62.5, 4), 240)
 
 
 func test_snap_time_rounds_to_quantized_grid() -> void:

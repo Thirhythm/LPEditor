@@ -70,8 +70,12 @@ const SCROLL_TAIL_MS: int = 3000
 const MIN_SCROLL_TIME_MS: int = 10000
 
 
-static func sanitize_bpm(value: float) -> float:
-	return value if value > 0.0 else DEFAULT_BPM
+## BPM 允许小数；非数字（如旧文档里的字符串）或非正数回退到默认值
+static func sanitize_bpm(value: Variant) -> float:
+	if not (value is int or value is float):
+		return DEFAULT_BPM
+	var bpm := float(value)
+	return bpm if bpm > 0.0 else DEFAULT_BPM
 
 
 static func sanitize_denominator(value: int) -> int:

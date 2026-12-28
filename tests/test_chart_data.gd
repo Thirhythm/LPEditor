@@ -178,6 +178,26 @@ func test_snapshot_covers_preview_and_unlock_fields() -> void:
 	assert_eq(ChartData.chapter, 3)
 
 
+func test_bpm_round_trip_keeps_decimal_precision() -> void:
+	ChartData.bpm = 128.5
+	var data := ChartData.to_dict()
+	ChartData.new_chart()
+	ChartData.load_from_dict(data)
+
+	assert_eq(ChartData.bpm, 128.5, "小数 BPM 往返不应被截断")
+
+
+func test_load_from_dict_sanitizes_bpm() -> void:
+	ChartData.load_from_dict({"General": {"BPM": 120}})
+	assert_eq(ChartData.bpm, 120.0, "整数 BPM 应能读成浮点")
+
+	ChartData.load_from_dict({"General": {"BPM": "fast"}})
+	assert_eq(ChartData.bpm, ChartDefs.DEFAULT_BPM, "非数字 BPM 回落到默认值")
+
+	ChartData.load_from_dict({"General": {"BPM": -5}})
+	assert_eq(ChartData.bpm, ChartDefs.DEFAULT_BPM, "非正 BPM 回落到默认值")
+
+
 func test_load_from_dict_tolerates_missing_sections() -> void:
 	var data := {"General": {"Title": "Only Title"}}
 	ChartData.load_from_dict(data)
