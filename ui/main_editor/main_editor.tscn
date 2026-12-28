@@ -7,7 +7,13 @@
 [ext_resource type="Texture2D" uid="uid://7gnw7ony2aac" path="res://assets/icons/music-note.svg" id="5_uptup"]
 [ext_resource type="Script" uid="uid://sfdqcrxaybh7" path="res://audio/audio_manager.gd" id="6_audio"]
 [ext_resource type="Texture2D" uid="uid://cupgnefvnrdob" path="res://assets/icons/play-circle-fill.svg" id="6_hvl7u"]
+[ext_resource type="Texture2D" uid="uid://etmoynvitywu" path="res://assets/icons/play.svg" id="7_play"]
+[ext_resource type="Texture2D" uid="uid://dtju3xd22ew03" path="res://assets/icons/stop.svg" id="8_stop"]
 [ext_resource type="PackedScene" uid="uid://bx8x40do7fsr4" path="res://ui/property_panel/property_panel.tscn" id="9_06sh7"]
+[ext_resource type="Texture2D" uid="uid://clqtcegymlc5v" path="res://assets/icons/window-minimize.svg" id="10_winmin"]
+[ext_resource type="Texture2D" uid="uid://5dfuyqh1727p" path="res://assets/icons/window-maximize.svg" id="11_winmax"]
+[ext_resource type="Texture2D" uid="uid://bba5wfhixs3c4" path="res://assets/icons/window-restore.svg" id="12_winrestore"]
+[ext_resource type="Texture2D" uid="uid://crc6cby46u7uv" path="res://assets/icons/window-close.svg" id="13_winclose"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_yfgv8"]
 
@@ -50,10 +56,18 @@ offset_bottom = -44.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="MenuBar" type="MenuBar" parent="Panel/VBoxContainer" unique_id=2130764045]
+[node name="Toolbar" type="Control" parent="Panel/VBoxContainer" unique_id=2130764044]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 
-[node name="File" type="PopupMenu" parent="Panel/VBoxContainer/MenuBar" unique_id=663633255]
+[node name="MenuBar" type="MenuBar" parent="Panel/VBoxContainer/Toolbar" unique_id=2130764045]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+grow_vertical = 2
+
+[node name="File" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=663633255]
 title = "文件"
 item_count = 7
 item_0/text = "新建"
@@ -71,7 +85,7 @@ item_5/separator = true
 item_6/text = "导出"
 item_6/id = 6
 
-[node name="Edit" type="PopupMenu" parent="Panel/VBoxContainer/MenuBar" unique_id=1239854490]
+[node name="Edit" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=1239854490]
 title = "编辑"
 item_count = 2
 item_0/text = "撤销"
@@ -79,10 +93,10 @@ item_0/id = 0
 item_1/text = "重做"
 item_1/id = 1
 
-[node name="View" type="PopupMenu" parent="Panel/VBoxContainer/MenuBar" unique_id=619195134]
+[node name="View" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=619195134]
 title = "视图"
 
-[node name="Play" type="PopupMenu" parent="Panel/VBoxContainer/MenuBar" unique_id=232853092]
+[node name="Play" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=232853092]
 title = "播放"
 item_count = 3
 item_0/text = "播放"
@@ -92,7 +106,7 @@ item_1/id = 1
 item_2/text = "停止"
 item_2/id = 2
 
-[node name="Help" type="PopupMenu" parent="Panel/VBoxContainer/MenuBar" unique_id=556132011]
+[node name="Help" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=556132011]
 title = "帮助"
 item_count = 2
 item_0/text = "手册"
@@ -100,8 +114,97 @@ item_0/id = 0
 item_1/text = "访问项目仓库"
 item_1/id = 1
 
+[node name="Transport" type="PanelContainer" parent="Panel/VBoxContainer/Toolbar" unique_id=1747323531]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"TransportBar"
+
+[node name="HBox" type="HBoxContainer" parent="Panel/VBoxContainer/Toolbar/Transport" unique_id=875054898]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="PlayPauseButton" type="Button" parent="Panel/VBoxContainer/Toolbar/Transport/HBox" unique_id=953403338]
+custom_minimum_size = Vector2(50, 42)
+layout_mode = 2
+tooltip_text = "播放 / 暂停"
+theme_type_variation = &"TransportButton"
+icon = ExtResource("7_play")
+icon_alignment = 1
+
+[node name="SeparatorLeft" type="VSeparator" parent="Panel/VBoxContainer/Toolbar/Transport/HBox" unique_id=368159137]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="TimeLabel" type="Label" parent="Panel/VBoxContainer/Toolbar/Transport/HBox" unique_id=1767314611]
+custom_minimum_size = Vector2(184, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "0:00.000"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SeparatorRight" type="VSeparator" parent="Panel/VBoxContainer/Toolbar/Transport/HBox" unique_id=553548367]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="StopButton" type="Button" parent="Panel/VBoxContainer/Toolbar/Transport/HBox" unique_id=725638623]
+custom_minimum_size = Vector2(50, 42)
+layout_mode = 2
+tooltip_text = "停止"
+theme_type_variation = &"TransportButton"
+disabled = true
+icon = ExtResource("8_stop")
+icon_alignment = 1
+
+[node name="WindowControls" type="HBoxContainer" parent="Panel/VBoxContainer/Toolbar" unique_id=1428570001]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -148.0
+offset_top = -18.0
+offset_right = -8.0
+offset_bottom = 18.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_constants/separation = 4
+
+[node name="MinimizeButton" type="Button" parent="Panel/VBoxContainer/Toolbar/WindowControls" unique_id=1428570002]
+custom_minimum_size = Vector2(44, 36)
+layout_mode = 2
+tooltip_text = "最小化"
+theme_type_variation = &"WindowButton"
+icon = ExtResource("10_winmin")
+icon_alignment = 1
+
+[node name="MaximizeButton" type="Button" parent="Panel/VBoxContainer/Toolbar/WindowControls" unique_id=1428570003]
+custom_minimum_size = Vector2(44, 36)
+layout_mode = 2
+tooltip_text = "还原"
+theme_type_variation = &"WindowButton"
+icon = ExtResource("12_winrestore")
+icon_alignment = 1
+
+[node name="CloseButton" type="Button" parent="Panel/VBoxContainer/Toolbar/WindowControls" unique_id=1428570004]
+custom_minimum_size = Vector2(44, 36)
+layout_mode = 2
+tooltip_text = "关闭"
+theme_type_variation = &"WindowCloseButton"
+icon = ExtResource("13_winclose")
+icon_alignment = 1
+
 [node name="Ruler" type="Control" parent="Panel/VBoxContainer" unique_id=1379985823]
-custom_minimum_size = Vector2(0, 116)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 script = ExtResource("3_k3cff")
 
@@ -114,7 +217,7 @@ size_flags_vertical = 3
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
-offset_right = 260.0
+offset_right = 340.0
 grow_vertical = 2
 mouse_filter = 2
 theme_type_variation = &"ToolDock"
@@ -142,7 +245,7 @@ icon_alignment = 1
 vertical_icon_alignment = 0
 
 [node name="List2" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer" unique_id=1464244148 instance=ExtResource("4_sv8ax")]
-custom_minimum_size = Vector2(172, 0)
+custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 
 [node name="NoteItems" type="VBoxContainer" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2" unique_id=138813068]
@@ -223,7 +326,6 @@ grow_vertical = 0
 
 [node name="Label" type="Label" parent="Panel/HBoxContainer" unique_id=1086441211]
 layout_mode = 2
-size_flags_vertical = 4
 theme_type_variation = &"StatusLabel"
 text = "就绪."
 
@@ -233,7 +335,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 260.0
+offset_left = 340.0
 offset_top = 130.0
 offset_right = -340.0
 offset_bottom = -44.0

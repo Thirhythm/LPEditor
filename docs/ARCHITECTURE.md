@@ -47,6 +47,9 @@ EditorState.push_undo_state()
 MainEditor（ui/main_editor/main_editor.tscn）
 ├─ AudioManager           播放控制 + 音符音效；音频分析结果写入 ChartData
 ├─ Panel/…/List, List2    工具列表（ToolList，按钮由场景编排）
+├─ Panel/…/Toolbar        顶部工具栏：MenuBar + 居中播放控制条（播放/暂停 + 时间显示 + 停止）
+│                          + 右侧自绘窗口控制按钮（最小化 / 最大化还原 / 关闭，窗口无系统标题栏）
+│                          无边框窗口由 MainEditor 处理顶栏拖动与四边 / 四角拖拽缩放
 ├─ Panel/…/Ruler          EditorRuler：波形 + 缩略图 + 播放头
 ├─ Panel/…/Property       PropertyPanel：元数据 / 音符 / 特效 / 设置，折叠展开
 ├─ TrackUI/…/Visual       EditorVisual：轨道编辑区
@@ -261,7 +264,7 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
   - `PropertySurface` / `ToolDock` / `StatusBarPanel`（Panel 变体）：属性面板、左侧工具栏、状态栏的背景与单边分隔线。
 - 自绘区域（`visual_renderer.gd`、`ruler.gd`）直接引用 `SlateTokens`，不再各自硬编码底色 / 播放头颜色。
 - `ToolList` 的选中态改为 `toggle_mode` + `ButtonGroup`，`toggled` 只在按下时派发 `item_pressed`；`disabled` 只留给真正不可用的条目（如「变速」）。「添加特效」是一次性动作，`MainEditor._on_list2_item_pressed` 在触发后调用 `list2.reset_selection()` 归还选中态。
-- 背景布局：`ToolDock` 固定贴左 260px（与 `List` 88 + `List2` 172 对齐），属性面板宽 340px，属性面板的 `Background` 铺满其矩形，状态栏由 `StatusBarBg` 垫底；`MainEditor._update_layout()` 量取的基准节点未变，轨道区 offsets 照旧。
+- 背景布局：`ToolDock` 固定贴左 340px（`List` 88 + 间距 6 + `List2` 240 + 右侧留白 6，按钮不压到 1px 右分隔线，面板总宽仍与右侧 340px 的属性面板对齐），属性面板宽 340px，属性面板的 `Background` 铺满其矩形，状态栏由 `StatusBarBg` 垫底；`MainEditor._update_layout()` 以 `ToolDock` 右边缘作为轨道区左基准，轨道区 offsets 照旧。
 
 ## 10. 后续可继续拆分的方向
 

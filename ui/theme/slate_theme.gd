@@ -110,6 +110,52 @@ func _setup_buttons() -> void:
 	set_stylebox("disabled", "ToolItemButton", idle)
 	set_stylebox("focus", "ToolItemButton", _focus())
 
+	# 顶栏播放控制按钮：只有图标的扁平按钮，尺寸由场景里的 custom_minimum_size 决定
+	set_type_variation(&"TransportButton", &"Button")
+	set_color("icon_normal_color", "TransportButton", SlateTokens.TEXT_PRIMARY)
+	set_color("icon_hover_color", "TransportButton", SlateTokens.TEXT_PRIMARY)
+	set_color("icon_pressed_color", "TransportButton", SlateTokens.ACCENT)
+	set_color("icon_hover_pressed_color", "TransportButton", SlateTokens.ACCENT)
+	set_color("icon_focus_color", "TransportButton", SlateTokens.TEXT_PRIMARY)
+	set_color("icon_disabled_color", "TransportButton", SlateTokens.TEXT_DISABLED)
+	set_constant("h_separation", "TransportButton", 0)
+	set_constant("icon_max_width", "TransportButton", 22)
+	set_stylebox("normal", "TransportButton",
+		_flat(Color.TRANSPARENT, Color.TRANSPARENT, 0, 6))
+	set_stylebox("hover", "TransportButton",
+		_flat(SlateTokens.RAISED_HOVER, Color.TRANSPARENT, 0, 6))
+	set_stylebox("pressed", "TransportButton",
+		_flat(SlateTokens.ACCENT_TINT, SlateTokens.ACCENT, 1, 6))
+	set_stylebox("disabled", "TransportButton",
+		_flat(Color.TRANSPARENT, Color.TRANSPARENT, 0, 6))
+	set_stylebox("focus", "TransportButton", _focus(6))
+
+	# 顶栏右侧自绘窗口控制按钮：无边框窗口的最小化 / 最大化还原 / 关闭
+	set_type_variation(&"WindowButton", &"Button")
+	set_color("icon_normal_color", "WindowButton", SlateTokens.TEXT_SECONDARY)
+	set_color("icon_hover_color", "WindowButton", SlateTokens.TEXT_PRIMARY)
+	set_color("icon_pressed_color", "WindowButton", SlateTokens.TEXT_PRIMARY)
+	set_color("icon_hover_pressed_color", "WindowButton", SlateTokens.TEXT_PRIMARY)
+	set_color("icon_focus_color", "WindowButton", SlateTokens.TEXT_PRIMARY)
+	set_constant("h_separation", "WindowButton", 0)
+	set_constant("icon_max_width", "WindowButton", 16)
+	set_stylebox("normal", "WindowButton",
+		_flat(Color.TRANSPARENT, Color.TRANSPARENT, 0, 6))
+	set_stylebox("hover", "WindowButton",
+		_flat(SlateTokens.RAISED_HOVER, Color.TRANSPARENT, 0, 6))
+	set_stylebox("pressed", "WindowButton",
+		_flat(SlateTokens.SUNKEN, Color.TRANSPARENT, 0, 6))
+	set_stylebox("focus", "WindowButton", _focus(6))
+
+	set_type_variation(&"WindowCloseButton", &"WindowButton")
+	set_color("icon_hover_color", "WindowCloseButton", Color.WHITE)
+	set_color("icon_pressed_color", "WindowCloseButton", Color.WHITE)
+	set_color("icon_hover_pressed_color", "WindowCloseButton", Color.WHITE)
+	set_stylebox("hover", "WindowCloseButton",
+		_flat(SlateTokens.DANGER, Color.TRANSPARENT, 0, 6))
+	set_stylebox("pressed", "WindowCloseButton",
+		_flat(SlateTokens.DANGER.darkened(0.15), Color.TRANSPARENT, 0, 6))
+
 
 func _setup_button_styles(type: StringName) -> void:
 	set_font_size("font_size", type, SlateTokens.FONT_SIZE_BODY)
@@ -291,6 +337,11 @@ func _setup_panels() -> void:
 	var status := _flat(SlateTokens.PANEL, SlateTokens.BORDER, 0)
 	status.border_width_top = 1
 	set_stylebox("panel", "StatusBarPanel", status)
+
+	# 顶栏居中播放控制条的底板：圆角胶囊，内部由按钮 / 时间 / 按钮分段排布
+	set_type_variation(&"TransportBar", &"PanelContainer")
+	set_stylebox("panel", "TransportBar",
+		_flat(SlateTokens.RAISED, SlateTokens.BORDER_SUBTLE, 1, 8, 2, 2))
 
 	var line := StyleBoxLine.new()
 	line.color = SlateTokens.BORDER

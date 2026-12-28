@@ -1,12 +1,11 @@
 extends Control
 class_name EditorRuler
 
-# Ruler 组件：编辑器顶部的轨道概览，包含波形、音符缩略图、播放头和时间指示器
+# Ruler 组件：编辑器顶部的轨道概览，包含波形、音符缩略图和播放头
 # 播放头固定在视口 PLAYHEAD_ANCHOR_RATIO 位置处
 
-const RULER_HEIGHT: float = 116.0
+const RULER_HEIGHT: float = 76.0
 const THUMBNAIL_HEIGHT: float = 68.0
-const TIME_INDICATOR_HEIGHT: float = 48.0
 const PLAYHEAD_ANCHOR_RATIO: float = 0.15
 const SMOOTH_FACTOR: float = 0.18
 
@@ -61,7 +60,6 @@ func _draw() -> void:
 	_draw_waveform(w)
 	_draw_track_thumbnail(w)
 	_draw_playhead(w, h)
-	_draw_time_indicator(w, h)
 	draw_line(Vector2(0, h), Vector2(w, h), SlateTokens.BORDER, 1.0)
 
 # 绘制音频波形：每像素列最大峰值聚合，避免每毫秒一个顶点的性能浪费
@@ -166,27 +164,6 @@ func _draw_track_thumbnail(w: float) -> void:
 func _draw_playhead(w: float, h: float) -> void:
 	var x := w * PLAYHEAD_ANCHOR_RATIO
 	draw_line(Vector2(x, 0), Vector2(x, h), SlateTokens.ACCENT, 2.0)
-
-# 绘制底部的时间显示区域
-func _draw_time_indicator(w: float, h: float) -> void:
-	var indicator_y := THUMBNAIL_HEIGHT + 10.0
-	var font := get_theme_default_font()
-
-	draw_line(Vector2(0, indicator_y - 2), Vector2(w, indicator_y - 2),
-		SlateTokens.BORDER_SUBTLE, 1.0)
-
-	var cur_time := EditorState.scroll_time
-	var total_sec := cur_time / 1000
-	var time_label := "%d:%02d.%03d" % [total_sec / 60, total_sec % 60, cur_time % 1000]
-
-	var label_size := font.get_string_size(time_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 20)
-	draw_string(font, Vector2((w - label_size.x) / 2.0, indicator_y), time_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 20, SlateTokens.TEXT_PRIMARY)
-
-	var ms_label := "%d ms" % cur_time
-	var ms_size := font.get_string_size(ms_label, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
-	draw_string(font, Vector2((w - ms_size.x) / 2.0, indicator_y + 20), ms_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SlateTokens.TEXT_SECONDARY)
 
 # 滚轮缩放与滚动
 func _input(event: InputEvent) -> void:
