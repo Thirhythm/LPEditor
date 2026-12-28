@@ -42,6 +42,11 @@ const TRACK_AREA_MAX_WIDTH_RATIO: float = 0.3
 ## 轨道编辑区的最大高度 = 窗口总高度 × 该比例，超出部分上下平分留白。
 const TRACK_AREA_MAX_HEIGHT_RATIO: float = 0.85
 
+## 「查看预览」勾选框与属性面板左缘 / 轨道区顶边的间距，以及预览窗初始停靠的边距
+const PREVIEW_TOGGLE_MARGIN_RIGHT: float = 12.0
+const PREVIEW_TOGGLE_MARGIN_TOP: float = 10.0
+const PREVIEW_INITIAL_MARGIN: float = 12.0
+
 @onready var list: ToolList = $"Panel/VBoxContainer/ParkPanel/HBoxContainer/List"
 @onready var list2: ToolList = $"Panel/VBoxContainer/ParkPanel/HBoxContainer/List2"
 # 左侧面板底边分隔线所在的边界，轨道区以它（而不是工具按钮右边）为左基准，避免按钮收窄后画布盖住分隔线
@@ -64,6 +69,9 @@ const TRACK_AREA_MAX_HEIGHT_RATIO: float = 0.85
 @onready var _status_bar: Control = $"Panel/HBoxContainer"
 # 菜单栏 / 标尺 / 工具栏与属性面板所在的列，底边要让开状态栏
 @onready var _main_column: VBoxContainer = $"Panel/VBoxContainer"
+# 预览勾选框与悬浮预览窗浮在所有图层之上（不含顶栏）
+@onready var _preview_toggle: CheckBox = $PreviewLayer/PreviewToggle
+@onready var _preview_window: PreviewWindow = $PreviewLayer/PreviewWindow
 
 var _current_note_type: String = ""
 var _current_category: int = 0
@@ -71,6 +79,7 @@ var _pending_action: Callable = Callable()	# 确认保存后要继续的操作�
 var _time_label_ms: int = -1
 var _was_playing: bool = false
 var _window_frame: WindowFrame = null
+var _preview_placed: bool = false
 
 # 文件对话框与提示弹窗均为 MainEditor.tscn 场景节点，脚本只负责连接信号与填充内容
 @onready var _file_dialog_open: FileDialog = $FileDialogOpen
@@ -112,7 +121,8 @@ func _ready() -> void:
 	visual.effect_deleted.connect(_on_visual_effect_deleted)
 
 	ruler.playhead_moved.connect(_on_playhead_moved)
-	
+	_preview_toggle.toggled.connect(_on_preview_toggled)
+
 	set_process(true)
 	_setup_menus()
 	_connect_file_dialogs()
@@ -195,12 +205,31 @@ func _update_layout() -> void:
 	track_ui.offset_top = top + inset_y
 	track_ui.offset_bottom = bottom - inset_y - viewport_size.y
 
+	# 「查看预览」贴在属性面板左侧、轨道区顶边；属性面板折叠时跟着左边移
+	_preview_toggle.size = _preview_toggle.get_combined_minimum_size()
+	_preview_toggle.position = Vector2(
+		right - PREVIEW_TOGGLE_MARGIN_RIGHT - _preview_toggle.size.x,
+		top + PREVIEW_TOGGLE_MARGIN_TOP)
+	# 预览窗可停在窗口内除顶栏外的任意位置，窗口缩放后收回边界内
+	_preview_window.set_allowed_top(_toolbar.get_global_rect().end.y)
+	if not _preview_placed:
+		_preview_placed = true
+		_preview_window.place_at(Vector2(left + PREVIEW_INITIAL_MARGIN,
+			top + PREVIEW_INITIAL_MARGIN))
+	_preview_window.clamp_to_bounds()
+
 ## 延后一帧再量：容器的尺寸要等本帧的布局计算跑完才是最新的
 func _schedule_layout_update() -> void:
 	_update_layout.call_deferred()
 
 func _on_panel_toggled(_expanded: bool) -> void:
 	_schedule_layout_update()
+
+## 「查看预览」勾选：显示 / 隐藏悬浮预览窗（位置与大小保留，再次勾选恢复原样）
+func _on_preview_toggled(pressed: bool) -> void:
+	_preview_window.visible = pressed
+	if pressed:
+		_preview_window.queue_redraw()
 
 # 空格键切换播放/暂停，Ctrl+S 保存，Ctrl+Z 撤销，Ctrl+Y 重做，
 # G / 1..5 切工具，d/f/j/k 在四条轨道的判定线位置放蓝键

@@ -13,6 +13,7 @@
 [ext_resource type="Texture2D" uid="uid://clqtcegymlc5v" path="res://assets/icons/window-minimize.svg" id="10_winmin"]
 [ext_resource type="Texture2D" uid="uid://bba5wfhixs3c4" path="res://assets/icons/window-restore.svg" id="12_winrestore"]
 [ext_resource type="Texture2D" uid="uid://crc6cby46u7uv" path="res://assets/icons/window-close.svg" id="13_winclose"]
+[ext_resource type="Script" uid="uid://bubmdva1ieoa0" path="res://ui/preview/preview_window.gd" id="14_preview"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_yfgv8"]
 
@@ -411,6 +412,28 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxEmpty_6vu4k")
+
+[node name="PreviewLayer" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PreviewToggle" type="CheckBox" parent="PreviewLayer"]
+layout_mode = 0
+offset_right = 0.0
+offset_bottom = 0.0
+text = "查看预览"
+
+[node name="PreviewWindow" type="Control" parent="PreviewLayer"]
+visible = false
+layout_mode = 0
+offset_right = 360.0
+offset_bottom = 300.0
+script = ExtResource("14_preview")
 
 [node name="FileDialogOpen" type="FileDialog" parent="." unique_id=2130995763]
 title = "Open a File"

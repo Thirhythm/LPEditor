@@ -54,6 +54,7 @@ MainEditor（ui/main_editor/main_editor.tscn）
 ├─ Panel/…/Ruler          EditorRuler：波形 + 缩略图 + 播放头
 ├─ Panel/…/Property       PropertyPanel：元数据 / 音符 / 特效 / 设置，折叠展开
 ├─ TrackUI/…/Visual       EditorVisual：轨道编辑区
+├─ PreviewLayer           「查看预览」勾选框 + PreviewWindow 悬浮预览窗（盖在 TrackUI 之上）
 └─ ConfirmDialog          未保存更改确认（保存 / 不保存 / 取消）
 ```
 
@@ -98,6 +99,13 @@ MainEditor（ui/main_editor/main_editor.tscn）
   的原因；游标只在 `start_playback` / `seek` / 暂停 / 停止里随播放计时基准一起重置，
   所以调用方不必自己记「上一帧在哪儿」。一帧跨过多个音符只出一声：同一个播放器重复 `play`
   只会从头重放，而同刻的多个音符本来也该听成一次敲击。
+- 预览悬浮窗（`ui/preview/preview_window.gd`）：`PreviewToggle` 勾选后显示，跟随 `EditorState.scroll_time`
+  以游戏项目（LuoPulse）的 4 轨槽位、轨道面宽、相机（位置 / 朝向 / FOV 75）和默认流速
+  （`speed = 10` → 18 单位/秒）做透视投影绘制，不跟随编辑器轨道缩放（`px_per_ms`）
+  （越过判定线即消失，长键保留未过线部分）；`change` 特效按 `changed` 在音符命中时刻
+  映射轨道，`heart` 生效期间叠加拍点脉冲。窗口无标题栏、只读，鼠标仅用于拖动窗体与拖右下角缩放，
+  位置 / 大小在会话内保留；每次 `_update_layout()` 会把勾选框贴到属性面板左侧，并把预览窗限制在
+  除顶栏外的窗口区域内。
 - `ParkPanel` 带 `size_flags_vertical = 3`，会吃掉窗口下方的全部余高（最小 470px）：窗口越大
   面板可视区越高、要滚的越少（1080p 下可视 902px，需滚 318px；1440p 下内容全部可见）。
   主内容列的底边由 `_update_layout()` 钉在状态栏上方，否则伸展开后会铺到窗口底被状态栏压住。
