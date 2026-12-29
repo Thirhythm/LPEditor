@@ -645,9 +645,14 @@ func _on_playhead_moved(time_ms: int) -> void:
 
 func _toggle_playback() -> void:
 	if audio.playing:
-		audio.pause_playback()
-		_update_transport_controls()
-		_update_status("已暂停")
+		_pause_playback()
+	else:
+		_start_playback()
+
+
+## 从当前播放头位置开始播放
+func _start_playback() -> void:
+	if audio.playing:
 		return
 
 	# 播到末尾自然结束后再按空格：先回到开头，再从头播放
@@ -660,6 +665,15 @@ func _toggle_playback() -> void:
 
 	_update_transport_controls()
 	_update_status("播放中...")
+
+
+## 暂停播放：仅播放中可用
+func _pause_playback() -> void:
+	if not audio.playing:
+		return
+	audio.pause_playback()
+	_update_transport_controls()
+	_update_status("已暂停")
 
 
 ## 顶栏停止按钮：仅播放中可用，点击后停止播放并回到谱面起点
@@ -692,6 +706,8 @@ func _setup_menus() -> void:
 	file_menu.id_pressed.connect(_on_file_menu)
 	var edit_menu: PopupMenu = $"Panel/VBoxContainer/Toolbar/MenuBar/Edit"
 	edit_menu.id_pressed.connect(_on_edit_menu)
+	var help_menu: PopupMenu = $"Panel/VBoxContainer/Toolbar/MenuBar/Help"
+	help_menu.id_pressed.connect(_on_help_menu)
 	_widen_top_menus()
 
 ## PopupMenu 每次弹出都会把窗口压回内容宽度，min_size 无效；
@@ -718,6 +734,10 @@ func _on_edit_menu(id: int) -> void:
 	match id:
 		0: _undo()
 		1: _redo()
+
+func _on_help_menu(id: int) -> void:
+	match id:
+		1: OS.shell_open("https://github.com/Thirhythm/LPEditor")
 
 func _undo() -> void:
 	if EditorState.undo():

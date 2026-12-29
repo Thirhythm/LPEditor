@@ -93,26 +93,11 @@ item_0/id = 0
 item_1/text = "重做"
 item_1/id = 1
 
-[node name="View" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=619195134]
-title = "视图"
-
-[node name="Play" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=232853092]
-title = "播放"
-item_count = 3
-item_0/text = "播放"
-item_0/id = 0
-item_1/text = "暂停"
-item_1/id = 1
-item_2/text = "停止"
-item_2/id = 2
-
 [node name="Help" type="PopupMenu" parent="Panel/VBoxContainer/Toolbar/MenuBar" unique_id=556132011]
 title = "帮助"
-item_count = 2
-item_0/text = "手册"
-item_0/id = 0
-item_1/text = "访问项目仓库"
-item_1/id = 1
+item_count = 1
+item_0/text = "访问项目仓库"
+item_0/id = 1
 
 [node name="Transport" type="PanelContainer" parent="Panel/VBoxContainer/Toolbar" unique_id=1747323531]
 layout_mode = 1
@@ -281,18 +266,13 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SpeedButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems" unique_id=1537373166]
-layout_mode = 2
-disabled = true
-text = "变速"
-
 [node name="BpmButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems" unique_id=2147000021]
 layout_mode = 2
 text = "曲速"
 
 [node name="EffectButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems" unique_id=2147000020]
 layout_mode = 2
-text = "添加特效"
+text = "特效"
 
 [node name="Property" parent="Panel/VBoxContainer/ParkPanel" unique_id=1486967502 instance=ExtResource("9_06sh7")]
 layout_mode = 1
@@ -417,7 +397,7 @@ size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxEmpty_6vu4k")
 
-[node name="PreviewLayer" type="Control" parent="."]
+[node name="PreviewLayer" type="Control" parent="." unique_id=447554012]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -426,20 +406,18 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="PreviewToggle" type="CheckBox" parent="PreviewLayer"]
+[node name="PreviewToggle" type="CheckBox" parent="PreviewLayer" unique_id=1407656348]
 layout_mode = 0
-offset_right = 0.0
-offset_bottom = 0.0
 text = "查看预览"
 
-[node name="PreviewWindow" type="Control" parent="PreviewLayer"]
+[node name="PreviewWindow" type="Control" parent="PreviewLayer" unique_id=347925448]
 visible = false
-layout_mode = 0
+anchors_preset = 0
 offset_right = 360.0
 offset_bottom = 300.0
 script = ExtResource("14_preview")
 
-[node name="BpmValueEdit" type="LineEdit" parent="PreviewLayer"]
+[node name="BpmValueEdit" type="LineEdit" parent="PreviewLayer" unique_id=531526125]
 visible = false
 layout_mode = 0
 offset_right = 76.0

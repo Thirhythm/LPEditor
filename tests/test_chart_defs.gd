@@ -78,13 +78,45 @@ func test_bpm_at_uses_last_timing_point_not_after_time() -> void:
 	assert_eq(ChartDefs.bpm_at(points, 2500, 80.0), 180.0)
 
 
-func test_snap_with_timing_points_restarts_grid_at_each_change() -> void:
-	# 前段 120 BPM（1/4 量化 = 125ms，锚点 0）；1000ms 起 60 BPM（250ms，锚点 1000）
+func test_snap_with_timing_points_keeps_beat_phase_across_changes() -> void:
+	# 前段 120 BPM（一拍 500ms）；1000ms 恰为第 2 拍，60 BPM 段从这里继续拍位
 	var points: Array[Dictionary] = [ChartDefs.make_timing_point(1000, 60.0)]
 	assert_eq(ChartDefs.snap_time_with_timing_points(190, 120.0, points, 4), 250)
-	assert_eq(ChartDefs.snap_time_with_timing_points(1120, 120.0, points, 4), 1000,
-		"新段从变化点重新起拍")
+	assert_eq(ChartDefs.snap_time_with_timing_points(1120, 120.0, points, 4), 1000)
 	assert_eq(ChartDefs.snap_time_with_timing_points(1380, 120.0, points, 4), 1500)
+
+	# 变化点不在拍线上（1100ms = 第 2.2 拍）：新段仍沿用连续拍位，
+	# 1100ms 吸附到第 2.25 拍（1150ms），而不是把变化点自身当成网格
+	var off_beat: Array[Dictionary] = [ChartDefs.make_timing_point(1100, 60.0)]
+	assert_eq(ChartDefs.snap_time_with_timing_points(1100, 120.0, off_beat, 4), 1150,
+		"变化点不重置拍位，网格线不会被吸附到变化点")
+	assert_eq(ChartDefs.snap_time_with_timing_points(1130, 120.0, off_beat, 4), 1150)
+	assert_eq(ChartDefs.snap_time_with_timing_points(1000, 120.0, off_beat, 4), 1000)
+
+
+func test_beat_position_and_time_round_trip_across_changes() -> void:
+	var points: Array[Dictionary] = [ChartDefs.make_timing_point(3000, 60.0)]
+	# 前段 120 BPM：3000ms = 第 6 拍；之后 60 BPM（一拍 1000ms）
+	assert_eq(ChartDefs.beat_position_at(points, 120.0, 0.0), 0.0)
+	assert_eq(ChartDefs.beat_position_at(points, 120.0, 1000.0), 2.0)
+	assert_eq(ChartDefs.beat_position_at(points, 120.0, 3000.0), 6.0)
+	assert_eq(ChartDefs.beat_position_at(points, 120.0, 4000.0), 7.0)
+	assert_eq(ChartDefs.time_at_beat_position(points, 120.0, 2.0), 1000.0)
+	assert_eq(ChartDefs.time_at_beat_position(points, 120.0, 6.0), 3000.0)
+	assert_eq(ChartDefs.time_at_beat_position(points, 120.0, 8.0), 5000.0,
+		"第 8 拍（第 3 小节线）在变化点之后按新拍速推算，不落在 3000ms 变化点上")
+
+
+func test_bar_lines_do_not_snap_to_bpm_change() -> void:
+	# 120 BPM 下小节线在 0 / 2000ms（拍位 0 / 4）；3000ms 切到 60 BPM 后
+	# 下一根小节线仍是连续拍位 8（5000ms），不会被吸附到 3000ms 的变化点
+	var points: Array[Dictionary] = [ChartDefs.make_timing_point(3000, 60.0)]
+	assert_eq(ChartDefs.time_at_beat_position(points, 120.0, 4.0), 2000.0)
+	assert_eq(ChartDefs.time_at_beat_position(points, 120.0, 8.0), 5000.0)
+
+	# 变化点恰好落在小节线上时，小节线仍在原位
+	var on_bar: Array[Dictionary] = [ChartDefs.make_timing_point(4000, 60.0)]
+	assert_eq(ChartDefs.time_at_beat_position(on_bar, 120.0, 8.0), 4000.0)
 
 
 func test_timing_segments_split_ranges_left_closed_right_open() -> void:
@@ -94,13 +126,41 @@ func test_timing_segments_split_ranges_left_closed_right_open() -> void:
 	]
 	var segments := ChartDefs.timing_segments(points, 80.0)
 	assert_eq(segments.size(), 3)
+	assert_eq(segments[0]["start"], 0)
 	assert_eq(segments[0]["end"], 1000)
 	assert_eq(segments[0]["bpm"], 80.0)
+	assert_eq(segments[0]["beat_start"], 0.0)
 	assert_eq(segments[1]["start"], 1000)
 	assert_eq(segments[1]["end"], 3000)
 	assert_eq(segments[1]["anchor"], 1000)
 	assert_eq(segments[2]["start"], 3000)
 	assert_eq(segments[2]["bpm"], 120.0)
+
+
+func test_timing_segments_carry_continuous_beat_start() -> void:
+	# 80 BPM 一拍 750ms；1000ms 处拍位 1000/750，随后 60 BPM（一拍 1000ms）；
+	# 3000ms 处拍位再累计 2000/1000
+	var points: Array[Dictionary] = [
+		ChartDefs.make_timing_point(1000, 60.0),
+		ChartDefs.make_timing_point(3000, 120.0),
+	]
+	var segments := ChartDefs.timing_segments(points, 80.0)
+	assert_eq(segments[0]["beat_ms"], 750.0)
+	assert_true(absf(float(segments[1]["beat_start"]) - 1000.0 / 750.0) < 0.000001,
+		"第二段起点拍位由前一段累计得到")
+	assert_eq(segments[1]["beat_ms"], 1000.0)
+	assert_true(absf(float(segments[2]["beat_start"]) - (1000.0 / 750.0 + 2.0)) < 0.000001,
+		"第三段继续累计拍位，而不是在变化点归零")
+	assert_eq(segments[2]["beat_ms"], 500.0)
+
+
+func test_timing_segments_change_at_zero_keeps_zero_phase() -> void:
+	var points: Array[Dictionary] = [ChartDefs.make_timing_point(0, 60.0)]
+	var segments := ChartDefs.timing_segments(points, 120.0)
+	assert_eq(segments.size(), 2)
+	assert_eq(segments[0]["end"], 0)
+	assert_eq(segments[1]["beat_start"], 0.0)
+	assert_eq(segments[1]["beat_ms"], 1000.0)
 
 
 func test_format_bpm_always_has_two_decimals() -> void:

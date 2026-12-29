@@ -85,10 +85,12 @@ static func _draw_track_columns(ci: Control, geom: VisualGeometry, h: float) -> 
 			ci.draw_line(Vector2(x0, 0), Vector2(x0, h), SlateTokens.BORDER_SUBTLE, 1.0)
 
 
-## BPM 节拍线：小节 / 拍 / 子拍三级；存在可变 BPM 时按段绘制，每段在变化点处重新起拍；
+## BPM 节拍线：小节 / 拍 / 子拍三级；存在可变 BPM 时按段绘制。
+## 全局网格序号 k 以 1/denom 拍为单位，按连续拍位换算时间，BPM 变化不重置拍位；
 ## 缩放过小时跳过挤在一起的低级线
 static func _draw_grid_lines(ci: Control, geom: VisualGeometry, h: float) -> void:
 	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
+	var bar_denom := denom * 4
 	var visible := geom.visible_time_range()
 	var view_start := float(visible["start"] as int)
 	var view_end := float(visible["end"] as int)
@@ -104,23 +106,26 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, h: float) -> voi
 		var seg_end := float(segment["end"] as int)
 		if seg_end <= view_start or seg_start > view_end:
 			continue
-		var step_ms := ChartDefs.snap_ms(float(segment["bpm"]), denom)
-		if step_ms <= 0.0:
+		var beat_ms := float(segment["beat_ms"])
+		if beat_ms <= 0.0:
 			continue
-		var anchor := float(segment["anchor"] as int)
+		var beat_start := float(segment["beat_start"])
+		var step_ms := beat_ms / float(denom)
 		var minor_gap_px := step_ms * px
-		var beat_gap_px := minor_gap_px * float(denom)
+		var beat_gap_px := beat_ms * px
 
 		var range_start := maxf(seg_start, view_start - step_ms)
 		var range_end := minf(seg_end, view_end + step_ms)
-		var k_start := int(ceil((range_start - anchor) / step_ms))
-		var k_end := int(floor((range_end - anchor) / step_ms))
+		var beat_lo := beat_start + (range_start - seg_start) / beat_ms
+		var beat_hi := beat_start + (range_end - seg_start) / beat_ms
+		var k_start := maxi(int(floor(beat_lo * float(denom))) - 1, 0)
+		var k_end := int(ceil(beat_hi * float(denom))) + 1
 
 		for k in range(k_start, k_end + 1):
-			var t := anchor + float(k) * step_ms
+			var t := seg_start + (float(k) / float(denom) - beat_start) * beat_ms
 			if t < seg_start or t >= seg_end:
 				continue
-			var is_bar := k % (denom * 4) == 0
+			var is_bar := k % bar_denom == 0
 			var is_beat := k % denom == 0
 			if not is_bar:
 				if is_beat and beat_gap_px < 3.0:
@@ -140,19 +145,15 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, h: float) -> voi
 				ci.draw_line(Vector2(left, y), Vector2(right, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
 
 
-## 小节标号：画在右侧边栏内、紧挨小节线右端（垂直居中对齐该线）；1 起计数
+## 小节标号：画在右侧边栏内、紧挨小节线右端（垂直居中对齐该线）；1 起计数。
+## 小节线为连续拍位 4 的整数倍处（第 n 根小节线编号 n + 1），按 BPM 分段换算时间；
+## BPM 变化只改变拍速，不会把小节线吸附到变化点。
 static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
-	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
-	var bar_ms := ChartDefs.snap_ms(ChartData.bpm, denom) * float(denom * 4)
-	if bar_ms <= 0.0:
-		return
+	var segments := ChartDefs.timing_segments(ChartData.timing_points, ChartData.bpm)
 	var px := EditorState.px_per_ms
-	if bar_ms * px < BAR_NUMBER_MIN_GAP_PX:
-		return
-
 	var visible := geom.visible_time_range()
-	var first_bar := maxi(int(floor(float(visible["start"]) / bar_ms)), 0)
-	var last_bar := int(ceil(float(visible["end"]) / bar_ms))
+	var view_start := float(visible["start"] as int)
+	var view_end := float(visible["end"] as int)
 	var scroll := EditorState.scroll_time
 	var judge_y := geom.judge_line_y()
 	var font := ci.get_theme_default_font()
@@ -161,13 +162,35 @@ static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: fl
 	var ascent := font.get_ascent(BAR_NUMBER_FONT_SIZE)
 	var descent := font.get_descent(BAR_NUMBER_FONT_SIZE)
 
-	for bar in range(first_bar, last_bar + 1):
-		var y := judge_y - (float(bar) * bar_ms - float(scroll)) * px
-		if y < 0.0 or y > h:
+	for segment in segments:
+		var seg_start := float(segment["start"] as int)
+		var seg_end := float(segment["end"] as int)
+		if seg_end <= view_start or seg_start > view_end:
 			continue
-		var baseline := y + (ascent - descent) * 0.5
-		ci.draw_string(font, Vector2(sidebar_left + BAR_NUMBER_PADDING_LEFT, baseline), str(bar + 1),
-			HORIZONTAL_ALIGNMENT_LEFT, text_width, BAR_NUMBER_FONT_SIZE, BAR_NUMBER_COLOR)
+		var beat_ms := float(segment["beat_ms"])
+		var bar_ms := beat_ms * 4.0
+		if beat_ms <= 0.0 or bar_ms * px < BAR_NUMBER_MIN_GAP_PX:
+			continue
+		var beat_start := float(segment["beat_start"])
+
+		var range_start := maxf(seg_start, view_start - bar_ms)
+		var range_end := minf(seg_end, view_end + bar_ms)
+		var beat_lo := beat_start + (range_start - seg_start) / beat_ms
+		var beat_hi := beat_start + (range_end - seg_start) / beat_ms
+		var n_start := maxi(int(floor(beat_lo / 4.0)) - 1, 0)
+		var n_end := int(ceil(beat_hi / 4.0)) + 1
+
+		for n in range(n_start, n_end + 1):
+			var t := seg_start + (float(n) * 4.0 - beat_start) * beat_ms
+			if t < seg_start or t >= seg_end:
+				continue
+			var y := judge_y - (t - float(scroll)) * px
+			if y < 0.0 or y > h:
+				continue
+			var baseline := y + (ascent - descent) * 0.5
+			ci.draw_string(font, Vector2(sidebar_left + BAR_NUMBER_PADDING_LEFT, baseline),
+				str(n + 1),
+				HORIZONTAL_ALIGNMENT_LEFT, text_width, BAR_NUMBER_FONT_SIZE, BAR_NUMBER_COLOR)
 
 
 # --- 特效 ---

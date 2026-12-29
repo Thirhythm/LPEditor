@@ -114,41 +114,88 @@ static func bpm_at(points: Array[Dictionary], time_ms: int, base_bpm: float) -> 
 	return float(timing_segment_at(points, time_ms, base_bpm)["bpm"])
 
 
-## 分段 BPM 下的网格吸附：先取 time_ms 所在段的起点与 BPM，再按该段网格四舍五入
+## 连续拍位：以四分音符为一拍，时间 0 为第 0 拍；BPM 变化只改变拍速，不重置拍位。
+## 即变化点处的拍位按前一段累计下来，网格线 / 小节线不会因为新增变化点而被吸附过去。
+static func beat_position_at(points: Array[Dictionary], base_bpm: float,
+		time_ms: float) -> float:
+	var bpm := sanitize_bpm(base_bpm)
+	var anchor_time := 0.0
+	var beat_at_anchor := 0.0
+	for point in points:
+		var point_time := float(int(point.get("time", 0)))
+		if point_time > time_ms:
+			break
+		beat_at_anchor += (point_time - anchor_time) / beat_ms(bpm)
+		anchor_time = point_time
+		bpm = sanitize_bpm(point.get("bpm", bpm))
+	return beat_at_anchor + (time_ms - anchor_time) / beat_ms(bpm)
+
+
+## beat_position_at 的逆运算：连续拍位 → 时间（毫秒，浮点）
+static func time_at_beat_position(points: Array[Dictionary], base_bpm: float,
+		beat_position: float) -> float:
+	var bpm := sanitize_bpm(base_bpm)
+	var anchor_time := 0.0
+	var beat_at_anchor := 0.0
+	for point in points:
+		var point_time := float(int(point.get("time", 0)))
+		var next_beat := beat_at_anchor + (point_time - anchor_time) / beat_ms(bpm)
+		if beat_position < next_beat:
+			return anchor_time + (beat_position - beat_at_anchor) * beat_ms(bpm)
+		beat_at_anchor = next_beat
+		anchor_time = point_time
+		bpm = sanitize_bpm(point.get("bpm", bpm))
+	return anchor_time + (beat_position - beat_at_anchor) * beat_ms(bpm)
+
+
+## 分段 BPM 下的网格吸附：按连续拍位四舍五入到最近网格，再换算回时间
 static func snap_time_with_timing_points(time_ms: int, base_bpm: float,
 		points: Array[Dictionary], denominator: int) -> int:
-	var segment := timing_segment_at(points, time_ms, base_bpm)
-	var anchor := int(segment["time"])
-	var step := snap_ms(float(segment["bpm"]), denominator)
-	return anchor + int(round(float(time_ms - anchor) / step) * step)
+	var denom := sanitize_denominator(denominator)
+	var beat_pos := beat_position_at(points, base_bpm, float(time_ms))
+	var snapped_beat := roundf(beat_pos * float(denom)) / float(denom)
+	return int(roundf(time_at_beat_position(points, base_bpm, snapped_beat)))
 
 
-## 按时间顺序切分 BPM 段，供网格绘制使用。
-## 每段 { start, end, anchor, bpm }；base 段到第一个变化点（不含）为止，
+## 按时间顺序切分 BPM 段，供网格绘制与小节标号使用。
+## 每段 { start, end, anchor, bpm, beat_ms, beat_start }；base 段从 0 到第一个变化点（不含），
 ## 每个变化点从自身时间开始到下一个变化点（不含）；区间左闭右开。
+## beat_start 是段起点处的连续拍位，段内时间 t 的拍位为 beat_start + (t - start) / beat_ms。
 static func timing_segments(points: Array[Dictionary], base_bpm: float) -> Array[Dictionary]:
 	var segments: Array[Dictionary] = []
+	var base := sanitize_bpm(base_bpm)
 	var first_time := MAX_TIMING_POINT_TIME_MS + 1
 	if not points.is_empty():
 		first_time = int(points[0].get("time", 0))
 	segments.append({
-		"start": -MAX_TIMING_POINT_TIME_MS,
+		"start": 0,
 		"end": first_time,
 		"anchor": 0,
-		"bpm": sanitize_bpm(base_bpm),
+		"bpm": base,
+		"beat_ms": beat_ms(base),
+		"beat_start": 0.0,
 	})
+	var prev_time := 0.0
+	var prev_beat := 0.0
+	var prev_bpm := base
 	for i in range(points.size()):
 		var point: Dictionary = points[i]
 		var start_time := int(point.get("time", 0))
 		var end_time := MAX_TIMING_POINT_TIME_MS + 1
 		if i + 1 < points.size():
 			end_time = int(points[i + 1].get("time", 0))
+		var point_bpm := sanitize_bpm(point.get("bpm", base_bpm))
+		prev_beat += (float(start_time) - prev_time) / beat_ms(prev_bpm)
 		segments.append({
 			"start": start_time,
 			"end": end_time,
 			"anchor": start_time,
-			"bpm": sanitize_bpm(point.get("bpm", base_bpm)),
+			"bpm": point_bpm,
+			"beat_ms": beat_ms(point_bpm),
+			"beat_start": prev_beat,
 		})
+		prev_time = float(start_time)
+		prev_bpm = point_bpm
 	return segments
 
 
