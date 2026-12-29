@@ -38,9 +38,14 @@ func time_to_y(time_ms: float) -> float:
 	return judge_line_y() - (time_ms - EditorState.scroll_time) * EditorState.px_per_ms
 
 
+## 屏幕 Y → 时间（浮点，供缩放锚定等需要亚毫秒精度的场合）
+func y_to_time_f(y: float) -> float:
+	return EditorState.scroll_time + (judge_line_y() - y) / EditorState.px_per_ms
+
+
 ## 屏幕 Y → 时间
 func y_to_time(y: float) -> int:
-	return EditorState.scroll_time + int((judge_line_y() - y) / EditorState.px_per_ms)
+	return int(y_to_time_f(y))
 
 
 ## 轨道绘制区左边界（左侧窄边栏放 BPM 标记）
@@ -88,8 +93,8 @@ func visible_time_range() -> Dictionary:
 	var px := maxf(EditorState.px_per_ms, 0.001)
 	var judge_y := judge_line_y()
 	return {
-		"start": EditorState.scroll_time - int((_control.size.y - judge_y) / px),
-		"end": EditorState.scroll_time + int(judge_y / px),
+		"start": int(floor(EditorState.scroll_time - (_control.size.y - judge_y) / px)),
+		"end": int(ceil(EditorState.scroll_time + judge_y / px)),
 	}
 
 

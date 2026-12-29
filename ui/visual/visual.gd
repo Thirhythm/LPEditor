@@ -5,7 +5,10 @@ class_name EditorVisual
 # 并在状态变化时请求重绘。
 # 已拆分的部分：坐标换算 → visual_geometry.gd，绘制 → visual_renderer.gd。
 
-const SCROLL_SMOOTH: float = 0.18
+## 平滑滚动收敛速率（1/s）：越大越跟手，越小越柔和
+const SCROLL_SMOOTH_RATE: float = 14.0
+## 判定滚动位置变化 / 平滑收尾的亚毫秒阈值
+const SCROLL_EPSILON: float = 0.001
 
 var playhead_time: int = 0
 var selected_index: int = -1
@@ -18,9 +21,8 @@ var effect_placement: bool = false		# 处于「两次点击定区间」的放置
 var selected_effect_index: int = -1
 var _pending_effect_index: int = -1		# 正在放置的特效下标
 var _effect_stage: int = 0				# 0 = 等待开始位置，1 = 等待结束位置
-var _target_scroll_time: int = 0
 var _scroll_initialized: bool = false
-var _prev_scroll_time: int = 0
+var _prev_scroll_time: float = 0.0
 
 var _drag_note_index: int = -1
 var _drag_original_time: int = 0
@@ -37,27 +39,32 @@ var _geom: VisualGeometry
 
 func _ready() -> void:
 	_geom = VisualGeometry.new(self)
-	_target_scroll_time = EditorState.scroll_time
+	EditorState.scroll_target_time = EditorState.scroll_time
+	_prev_scroll_time = EditorState.scroll_time
 	_scroll_initialized = true
 	queue_redraw()
 	set_process_input(true)
 	set_process(true)
 
-# 平滑滚动插值，使滚动动画自然
+# 平滑滚动：唯一的平滑器，按帧率无关的指数收敛逼近目标（亚毫秒精度）
 func _process(delta: float) -> void:
 	if not _scroll_initialized:
 		return
 
+	# 外部（播放 / 缩放 / 重载 / 标尺）直接改了 scroll_time：同步目标，不做二次缓动
 	if EditorState.scroll_time != _prev_scroll_time:
-		_target_scroll_time = EditorState.scroll_time
+		EditorState.scroll_target_time = EditorState.scroll_time
 
-	var diff := _target_scroll_time - EditorState.scroll_time
-	if absi(diff) <= 1:
-		EditorState.scroll_time = _target_scroll_time
+	var diff := EditorState.scroll_target_time - EditorState.scroll_time
+	if absf(diff) < SCROLL_EPSILON:
+		EditorState.scroll_time = EditorState.scroll_target_time
 	else:
-		EditorState.scroll_time += int(float(diff) * SCROLL_SMOOTH * 60.0 * delta + signf(float(diff)))
+		var t := 1.0 - exp(-SCROLL_SMOOTH_RATE * delta)
+		EditorState.scroll_time = lerpf(EditorState.scroll_time,
+			EditorState.scroll_target_time, t)
+	EditorState.clamp_scroll()
 
-	var changed := EditorState.scroll_time != _prev_scroll_time
+	var changed := absf(EditorState.scroll_time - _prev_scroll_time) > SCROLL_EPSILON
 	_prev_scroll_time = EditorState.scroll_time
 
 	if changed:
@@ -85,16 +92,21 @@ func _input(event: InputEvent) -> void:
 	if not get_global_rect().has_point(get_global_mouse_position()):
 		return
 
+	if event is InputEventPanGesture:
+		# 触控板平移：delta.y > 0 为向下滚（时间回退）
+		EditorState.request_scroll_by_pixels(-event.delta.y * EditorState.PAN_STEP_PX)
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventMouseButton and event.pressed:
 		if not event.ctrl_pressed and not event.meta_pressed:
-			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_target_scroll_time += int(200 / maxf(EditorState.px_per_ms, 0.01))
-				_target_scroll_time = clampi(_target_scroll_time, 0, ChartData.get_max_scroll_time())
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				_target_scroll_time -= int(200 / maxf(EditorState.px_per_ms, 0.01))
-				_target_scroll_time = clampi(_target_scroll_time, 0, ChartData.get_max_scroll_time())
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP \
+					or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+				# 触摸板 / 精密滚轮的 factor 小于 1，按比例缩放步长才能连续滚动
+				var factor: float = event.factor if event.factor > 0.0 else 1.0
+				EditorState.request_scroll_by_pixels(
+					direction * EditorState.WHEEL_STEP_PX * factor)
 				get_viewport().set_input_as_handled()
 				return
 
@@ -109,11 +121,11 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 func _zoom_at(anchor_y: float, factor: float) -> void:
-	var anchor_time := y_to_time(anchor_y)
-	EditorState.px_per_ms = clampf(EditorState.px_per_ms * factor, 0.02, 5.0)
-	EditorState.scroll_time = anchor_time - int((_geom.judge_line_y() - anchor_y) / EditorState.px_per_ms)
-	EditorState.clamp_scroll()
-	_target_scroll_time = EditorState.scroll_time
+	var anchor_time := _geom.y_to_time_f(anchor_y)
+	EditorState.set_zoom(EditorState.px_per_ms * factor)
+	EditorState.set_scroll_time(
+		anchor_time - (_geom.judge_line_y() - anchor_y) / EditorState.px_per_ms)
+	_prev_scroll_time = EditorState.scroll_time
 	queue_redraw()
 	emit_signal("scroll_changed")
 

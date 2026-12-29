@@ -7,50 +7,25 @@ class_name EditorRuler
 const RULER_HEIGHT: float = 76.0
 const THUMBNAIL_HEIGHT: float = 68.0
 const PLAYHEAD_ANCHOR_RATIO: float = 0.15
-const SMOOTH_FACTOR: float = 0.18
 
 var playhead_time: int = 0
 var notes: Array[Dictionary] = []
-var _smooth_target: int = 0
-var _smooth_ready: bool = false
-var _smooth_prev_scroll: int = 0
 
 func _ready() -> void:
-	_smooth_target = EditorState.scroll_time
-	_smooth_prev_scroll = EditorState.scroll_time
-	_smooth_ready = true
 	queue_redraw()
 	set_process_input(true)
-	set_process(true)
-
-func _process(delta: float) -> void:
-	if not _smooth_ready:
-		return
-
-	if EditorState.scroll_time != _smooth_prev_scroll:
-		_smooth_target = EditorState.scroll_time
-		_smooth_prev_scroll = EditorState.scroll_time
-
-	var diff := _smooth_target - EditorState.scroll_time
-	if absi(diff) <= 1:
-		if diff != 0:
-			EditorState.scroll_time = _smooth_target
-			_smooth_prev_scroll = EditorState.scroll_time
-			queue_redraw()
-		return
-
-	EditorState.scroll_time += int(float(diff) * SMOOTH_FACTOR * 60.0 * delta + signf(float(diff)))
-	EditorState.clamp_scroll()
-	_smooth_prev_scroll = EditorState.scroll_time
-	queue_redraw()
 
 # 将时间转换为 ruler 上的 x 坐标（内建左侧边距，使时间 0 始终位于锚点处）
 func time_to_x(time_ms: int) -> float:
 	return size.x * PLAYHEAD_ANCHOR_RATIO + (time_ms - EditorState.scroll_time) * EditorState.px_per_ms
 
+# 将 ruler 上的 x 坐标转换为时间（浮点，供缩放锚定使用）
+func x_to_time_f(x: float) -> float:
+	return EditorState.scroll_time + (x - size.x * PLAYHEAD_ANCHOR_RATIO) / EditorState.px_per_ms
+
 # 将 ruler 上的 x 坐标转换为时间
 func x_to_time(x: float) -> int:
-	return EditorState.scroll_time + int((x - size.x * PLAYHEAD_ANCHOR_RATIO) / EditorState.px_per_ms)
+	return int(x_to_time_f(x))
 
 func _draw() -> void:
 	var w: float = size.x
@@ -176,16 +151,21 @@ func _input(event: InputEvent) -> void:
 	if not get_global_rect().has_point(get_global_mouse_position()):
 		return
 
+	if event is InputEventPanGesture:
+		EditorState.request_scroll_by_pixels(-event.delta.y * EditorState.PAN_STEP_PX)
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventMouseButton and event.pressed:
 		if not event.ctrl_pressed and not event.meta_pressed:
-			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_smooth_target -= int(200 / EditorState.px_per_ms)
-				playhead_time = _smooth_target
-				get_viewport().set_input_as_handled()
-				return
-			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				_smooth_target += int(200 / EditorState.px_per_ms)
-				playhead_time = _smooth_target
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP \
+					or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				# 标尺上滚轮方向与轨道区相反：向上滚为时间回退
+				var direction := -1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+				# 触摸板 / 精密滚轮的 factor 小于 1，按比例缩放步长才能连续滚动
+				var factor: float = event.factor if event.factor > 0.0 else 1.0
+				EditorState.request_scroll_by_pixels(
+					direction * EditorState.WHEEL_STEP_PX * factor)
 				get_viewport().set_input_as_handled()
 				return
 
@@ -201,18 +181,18 @@ func _input(event: InputEvent) -> void:
 
 # 以鼠标位置为锚点缩放
 func _zoom_at(anchor_x: float, factor: float) -> void:
-	var anchor_time := x_to_time(anchor_x)
-	EditorState.px_per_ms = clampf(EditorState.px_per_ms * factor, 0.02, 5.0)
-	_smooth_target = anchor_time - int((anchor_x - size.x * PLAYHEAD_ANCHOR_RATIO) / EditorState.px_per_ms)
-	playhead_time = _smooth_target
+	var anchor_time := x_to_time_f(anchor_x)
+	EditorState.set_zoom(EditorState.px_per_ms * factor)
+	EditorState.set_scroll_time(
+		anchor_time - (anchor_x - size.x * PLAYHEAD_ANCHOR_RATIO) / EditorState.px_per_ms)
+	playhead_time = int(EditorState.scroll_time)
 	queue_redraw()
 
-# 点击左键设置播放头目标时间，由 _process 平滑滚动至目标
+# 点击左键定位播放头
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		playhead_time = x_to_time(event.position.x)
-		_smooth_target = playhead_time
-		EditorState.clamp_scroll()
+		EditorState.set_scroll_time(float(playhead_time))
 		emit_signal("playhead_moved", playhead_time)
 
 signal playhead_moved(time_ms: int)
@@ -223,8 +203,8 @@ func set_notes(data: Array[Dictionary]) -> void:
 
 # 滚动到指定时间位置
 func scroll_to(time_ms: int) -> void:
-	_smooth_target = clampi(time_ms, 0, ChartData.get_max_scroll_time())
-	playhead_time = _smooth_target
+	EditorState.set_scroll_time(float(time_ms))
+	playhead_time = int(EditorState.scroll_time)
 
 # 更新播放头时间
 func update_playhead(time_ms: int) -> void:

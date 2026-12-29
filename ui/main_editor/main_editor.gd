@@ -173,15 +173,14 @@ func _advance_playback() -> void:
 	# update_playhead 内部已 queue_redraw；轨道区由自己的平滑过程跟随 scroll_time 重绘
 	ruler.update_playhead(time_ms)
 
-	EditorState.scroll_time = time_ms
-	EditorState.clamp_scroll()
+	EditorState.set_scroll_time(float(time_ms))
 
 	# 音符头到达判定线时出声（判定线所在时间即当前播放时间，见 VisualGeometry）
 	audio.advance_note_sfx(time_ms, ChartData.notes)
 
 ## 顶栏居中的时间显示：跟随 EditorState.scroll_time（播放、滚动、缩放、点击定位都会改它）
 func _update_time_label() -> void:
-	var cur_time := EditorState.scroll_time
+	var cur_time := int(EditorState.scroll_time)
 	if cur_time == _time_label_ms:
 		return
 	_time_label_ms = cur_time
@@ -420,7 +419,7 @@ func _on_visual_scroll_changed() -> void:
 	# 播放中播放头与标尺由 _advance_playback 每帧推进，这里不再重复重绘
 	if audio.playing:
 		return
-	ruler.playhead_time = EditorState.scroll_time
+	ruler.playhead_time = int(EditorState.scroll_time)
 	ruler.queue_redraw()
 	# 与点击 ruler 定位一致：播放结束后手动滚动视口（轨道区/ruler 滚轮、缩放）算用户重新定位，
 	# 取消"从头重播"，下次播放从当前播放头位置开始
@@ -681,8 +680,7 @@ func _update_transport_controls() -> void:
 ## 播放头与视口回到开头（重置滚动目标，ruler 会平滑滚回起点）
 func _rewind_to_start() -> void:
 	ruler.update_playhead(0)
-	EditorState.scroll_time = 0
-	EditorState.clamp_scroll()
+	EditorState.set_scroll_time(0.0)
 	ruler.queue_redraw()
 	visual.queue_redraw()
 	_update_time_label()
@@ -784,7 +782,7 @@ func _on_open_file_selected(path: String) -> void:
 func _after_chart_loaded(path: String) -> void:
 	audio.load_audio()
 	var max_time := ChartData.get_max_scroll_time()
-	EditorState.scroll_time = clampi(EditorState.scroll_time, 0, max_time)
+	EditorState.set_scroll_time(EditorState.scroll_time)
 	ruler.playhead_time = clampi(ruler.playhead_time, 0, max_time)
 	ruler.update_playhead(ruler.playhead_time)
 	_close_bpm_edit()
@@ -838,7 +836,7 @@ func _on_audio_file_selected(path: String) -> void:
 	audio.load_audio()
 	var max_time := ChartData.get_max_scroll_time()
 	ruler.playhead_time = clampi(ruler.playhead_time, 0, max_time)
-	EditorState.scroll_time = clampi(EditorState.scroll_time, 0, max_time)
+	EditorState.set_scroll_time(EditorState.scroll_time)
 	ruler.update_playhead(ruler.playhead_time)
 	property_panel.refresh()
 

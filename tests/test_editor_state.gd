@@ -123,6 +123,24 @@ func test_clamp_scroll_keeps_time_in_range() -> void:
 	assert_eq(EditorState.scroll_time, 0)
 
 
+func test_scroll_keeps_sub_millisecond_precision() -> void:
+	ChartData.notes.append({"type": "tap", "time": 0, "column": 1})
+	var max_time := float(ChartData.get_max_scroll_time())
+
+	EditorState.scroll_time = max_time + 0.5
+	EditorState.clamp_scroll()
+	assert_eq(EditorState.scroll_time, max_time, "浮点越界同样钳制到上限")
+
+	EditorState.set_scroll_time(-0.25)
+	assert_eq(EditorState.scroll_time, 0.0, "浮点负值钳制到 0")
+
+	EditorState.px_per_ms = 5.0
+	EditorState.set_scroll_time(100.0)
+	EditorState.request_scroll_by_pixels(0.5)
+	assert_true(absf(EditorState.scroll_target_time - 100.1) < 0.0001,
+		"按像素请求滚动应保留亚毫秒目标，不做整数截断")
+
+
 # --- 未保存更改 ---
 
 func test_is_dirty_tracks_document_changes() -> void:

@@ -15,11 +15,10 @@ const SELECTION_COLOR := Color(1, 1, 1, 0.85)
 ## 特效区间的填充 / 边框透明度（颜色按类型取自 ChartDefs.effect_color()）
 const EFFECT_FILL_ALPHA: float = 0.14
 const EFFECT_BORDER_ALPHA: float = 0.85
-## 小节标号字号与右缘内边距；小节线间距小于此值时省略，避免文字挤成一片
+## 小节标号字号与水平内边距；小节线间距小于此值时省略，避免文字挤成一片
 const BAR_NUMBER_FONT_SIZE: int = 16
-const BAR_NUMBER_PADDING_RIGHT: float = 8.0
+const BAR_NUMBER_PADDING_LEFT: float = 8.0
 const BAR_NUMBER_MIN_GAP_PX: float = 20.0
-const BAR_NUMBER_LINE_OFFSET: float = 6.0
 const BAR_NUMBER_COLOR := Color(0.75, 0.78, 0.86, 0.75)
 ## BPM 变化点：橙色横线与文字
 const BPM_LINE_COLOR := Color(1.0, 0.55, 0.12, 0.95)
@@ -35,6 +34,7 @@ static func draw_all(ci: Control, geom: VisualGeometry, selected_index: int,
 	var h: float = ci.size.y
 
 	ci.draw_rect(Rect2(0, 0, w, h), BACKGROUND_COLOR, true)
+	_draw_sidebar_backgrounds(ci, geom, w, h)
 	_draw_sidebar_separators(ci, geom, h)
 	_draw_track_columns(ci, geom, h)
 	_draw_effects(ci, geom, h, selected_effect_index)
@@ -47,7 +47,17 @@ static func draw_all(ci: Control, geom: VisualGeometry, selected_index: int,
 
 # --- 轨道与网格 ---
 
-## 左右边栏与轨道区之间的分隔线；边栏底色沿用整块轨道区的背景色
+## 左右边栏底色与轨道区两旁的空白区域一致（不是轨道底色）
+static func _draw_sidebar_backgrounds(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
+	var left := geom.track_left()
+	var right := geom.track_right()
+	if left > 0.0:
+		ci.draw_rect(Rect2(0, 0, left, h), SlateTokens.CANVAS, true)
+	if right < w:
+		ci.draw_rect(Rect2(right, 0, w - right, h), SlateTokens.CANVAS, true)
+
+
+## 左右边栏与轨道区之间的分隔线
 static func _draw_sidebar_separators(ci: Control, geom: VisualGeometry, h: float) -> void:
 	var left := geom.track_left()
 	var right := geom.track_right()
@@ -130,7 +140,7 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, h: float) -> voi
 				ci.draw_line(Vector2(left, y), Vector2(right, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
 
 
-## 小节标号：画在右侧边栏内、贴在小节线上方（该小节起始处）；1 起计数
+## 小节标号：画在右侧边栏内、紧挨小节线右端（垂直居中对齐该线）；1 起计数
 static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
 	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
 	var bar_ms := ChartDefs.snap_ms(ChartData.bpm, denom) * float(denom * 4)
@@ -147,14 +157,17 @@ static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: fl
 	var judge_y := geom.judge_line_y()
 	var font := ci.get_theme_default_font()
 	var sidebar_left := geom.track_right()
-	var text_width := maxf(w - sidebar_left - BAR_NUMBER_PADDING_RIGHT, 0.0)
+	var text_width := maxf(w - sidebar_left - BAR_NUMBER_PADDING_LEFT * 2.0, 0.0)
+	var ascent := font.get_ascent(BAR_NUMBER_FONT_SIZE)
+	var descent := font.get_descent(BAR_NUMBER_FONT_SIZE)
 
 	for bar in range(first_bar, last_bar + 1):
 		var y := judge_y - (float(bar) * bar_ms - float(scroll)) * px
 		if y < 0.0 or y > h:
 			continue
-		ci.draw_string(font, Vector2(sidebar_left, y - BAR_NUMBER_LINE_OFFSET), str(bar + 1),
-			HORIZONTAL_ALIGNMENT_RIGHT, text_width, BAR_NUMBER_FONT_SIZE, BAR_NUMBER_COLOR)
+		var baseline := y + (ascent - descent) * 0.5
+		ci.draw_string(font, Vector2(sidebar_left + BAR_NUMBER_PADDING_LEFT, baseline), str(bar + 1),
+			HORIZONTAL_ALIGNMENT_LEFT, text_width, BAR_NUMBER_FONT_SIZE, BAR_NUMBER_COLOR)
 
 
 # --- 特效 ---

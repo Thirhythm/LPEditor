@@ -185,7 +185,7 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 
 - 分段规则：全局 `General.BPM` 只作用于第一个变化点之前；每个变化点在自身时间处生效，直到下一个变化点（左闭右开，每段在变化点处重新起拍）。
 - 生效范围：轨道区网格线与音符 / 特效 / 变化点吸附走分段 BPM（`ChartDefs.timing_segments()` / `EditorState.snap_time()`）；小节标号仍按全局 BPM 连续计算。
-- 绘制：`VisualRenderer._draw_bpm_points()` 画橙色横线（只跨轨道区，不压两侧 48px 等宽边栏）、左侧边栏中的「BPM」文字（同一横线高度）以及横线左上方的两位小数数值；右侧边栏放小节标号。边栏底色沿用轨道区背景色，轨道几何由 `VisualGeometry.track_left()` / `track_right()` / `track_width()` 统一扣除左右边栏。
+- 绘制：`VisualRenderer._draw_bpm_points()` 画橙色横线（只跨轨道区，不压两侧 48px 等宽边栏）、左侧边栏中的「BPM」文字（同一横线高度）以及横线左上方的两位小数数值；右侧边栏放小节标号（垂直居中于小节线、紧挨轨道区右缘）。边栏底色与轨道区两旁空白区域一致（`SlateTokens.CANVAS`），轨道几何由 `VisualGeometry.track_left()` / `track_right()` / `track_width()` 统一扣除左右边栏。
 - 交互：点击数值文本（双击）进入 `PreviewLayer/BpmValueEdit` 内联编辑；放置后默认值为 `ChartData.bpm`。Enter 或点击编辑框外区域应用并退出，Esc 或非法 / 非正输入恢复原值；同一时间再次点击会复用已有变化点而不会新增。右键点击边栏「BPM」文字删除该变化点。新变化点放置时压一次撤销点，随后在同一编辑过程中改值不再重复压栈。
 
 ## 7. visual 拆分
