@@ -85,6 +85,17 @@ func test_snap_time_respects_toggle() -> void:
 	assert_eq(EditorState.snap_time(190), 190, "关闭吸附后应原样返回")
 
 
+func test_snap_time_uses_segmented_bpm_after_timing_point() -> void:
+	ChartData.bpm = 120.0
+	ChartData.timing_points.append(ChartDefs.make_timing_point(1000, 60.0))
+	EditorState.quantize_denominator = 4	# 120 BPM 每格 125ms；60 BPM 每格 250ms
+
+	assert_eq(EditorState.snap_time(190), 250, "变化点之前仍用全局 BPM")
+	assert_eq(EditorState.snap_time(1120), 1000, "变化点之后按新 BPM 从变化点重新起拍")
+	assert_eq(EditorState.snap_time(1380), 1500)
+	assert_eq(EditorState.snap_time(640), 625, "不同段互不干扰")
+
+
 func test_scroll_step_scales_with_zoom() -> void:
 	EditorState.px_per_ms = 0.5
 	assert_eq(EditorState.scroll_step_ms(), 400)

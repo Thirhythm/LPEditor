@@ -7,6 +7,15 @@ extends RefCounted
 ## 绘制（visual_renderer.gd）与交互（visual.gd）共用这一份换算，避免两处各写一遍。
 
 const JUDGE_LINE_RATIO: float = 0.85
+## 轨道区两侧边栏宽度：左侧放 BPM 变化点标记，右侧放小节标号；轨道位于两栏之间
+const SIDEBAR_WIDTH: float = 48.0
+## 变化点「BPM」标记的可点击 / 绘制高度
+const BPM_LABEL_BOX_HEIGHT: float = 20.0
+## 变化点 BPM 数值框（在横线左上方）的尺寸与偏移
+const BPM_VALUE_BOX_WIDTH: float = 72.0
+const BPM_VALUE_BOX_HEIGHT: float = 20.0
+const BPM_VALUE_BOX_OFFSET_X: float = 4.0
+const BPM_VALUE_BOX_GAP: float = 4.0
 
 var _control: Control
 
@@ -34,20 +43,44 @@ func y_to_time(y: float) -> int:
 	return EditorState.scroll_time + int((judge_line_y() - y) / EditorState.px_per_ms)
 
 
+## 轨道绘制区左边界（左侧窄边栏放 BPM 标记）
+func track_left() -> float:
+	return minf(SIDEBAR_WIDTH, _control.size.x)
+
+
+## 轨道绘制区右边界（右侧等宽边栏放小节标号）
+func track_right() -> float:
+	return maxf(_control.size.x - SIDEBAR_WIDTH, track_left())
+
+
 func track_width() -> float:
-	return _control.size.x / float(ChartDefs.NUM_TRACKS)
+	return maxf(track_right() - track_left(), 0.0) / float(ChartDefs.NUM_TRACKS)
 
 
 ## 轨道 X 范围：{ left, right, mid }
 func track_to_x_range(col: int) -> Dictionary:
 	var track_w := track_width()
-	var x0 := (col - 1) * track_w
+	var x0 := track_left() + (col - 1) * track_w
 	return {"left": x0, "right": x0 + track_w, "mid": x0 + track_w / 2.0}
 
 
 ## 屏幕 X → 轨道编号（1..NUM_TRACKS）
 func x_to_track(x: float) -> int:
-	return clampi(int(x / track_width()) + 1, 1, ChartDefs.NUM_TRACKS)
+	var track_w := maxf(track_width(), 0.001)
+	return clampi(int(floor((x - track_left()) / track_w)) + 1, 1, ChartDefs.NUM_TRACKS)
+
+
+## 边栏中「BPM」文字（垂直居中于横线）的命中矩形
+func bpm_label_rect(line_y: float) -> Rect2:
+	return Rect2(0.0, line_y - BPM_LABEL_BOX_HEIGHT / 2.0,
+		track_left(), BPM_LABEL_BOX_HEIGHT)
+
+
+## 横线左上方 BPM 数值文本的命中矩形
+func bpm_value_rect(line_y: float) -> Rect2:
+	return Rect2(track_left() + BPM_VALUE_BOX_OFFSET_X,
+		line_y - BPM_VALUE_BOX_GAP - BPM_VALUE_BOX_HEIGHT,
+		BPM_VALUE_BOX_WIDTH, BPM_VALUE_BOX_HEIGHT)
 
 
 ## 当前视口可见的时间范围：{ start, end }

@@ -28,7 +28,7 @@ static var crystal: int = 0				# 解锁本曲需要的虚拟货币
 static var chapter: int = ChartDefs.DEFAULT_CHAPTER
 
 # --- 谱面数据 ---
-static var timing_points: Array[Dictionary] = []	# 变速点
+static var timing_points: Array[Dictionary] = []	# 可变 BPM 变化点：{ time, bpm }，按时间升序
 static var notes: Array[Dictionary] = []			# 音符列表
 static var effects: Array[Dictionary] = []			# 特效列表（导出为与 HitObjects 同级的 Effects）
 
@@ -139,6 +139,8 @@ static func load_from_dict(data: Dictionary, chart_path: String = "") -> void:
 		effects.append(obj.duplicate(true))
 
 	timing_points.clear()
+	for point in ChartDefs.normalize_timing_points(data.get("TimingPoints", [])):
+		timing_points.append(point)
 
 
 ## 将当前谱面序列化为 JSON dict。
@@ -174,6 +176,7 @@ static func to_dict(chart_path: String = "") -> Dictionary:
 
 	return {
 		"General": general,
+		"TimingPoints": timing_points.duplicate(true),
 		"HitObjects": hit_objects,
 		"Effects": effect_objects,
 	}
@@ -206,7 +209,11 @@ static func capture_snapshot() -> Dictionary:
 	var effects_copy: Array[Dictionary] = []
 	for effect in effects:
 		effects_copy.append(effect.duplicate(true))
+	var timing_points_copy: Array[Dictionary] = []
+	for point in timing_points:
+		timing_points_copy.append(point.duplicate(true))
 	return {
+		"timing_points": timing_points_copy,
 		"notes": notes_copy,
 		"effects": effects_copy,
 		"title": title,
@@ -241,6 +248,10 @@ static func restore_snapshot(state: Dictionary) -> void:
 	preview_end_ms = state.get("preview_end_ms", preview_end_ms)
 	crystal = state.get("crystal", crystal)
 	chapter = state.get("chapter", chapter)
+
+	timing_points.clear()
+	for point in state.get("timing_points", []):
+		timing_points.append(point)
 
 	notes.clear()
 	for note in state.get("notes", []):

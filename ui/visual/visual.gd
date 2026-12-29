@@ -10,6 +10,9 @@ const SCROLL_SMOOTH: float = 0.18
 var playhead_time: int = 0
 var selected_index: int = -1
 var placement_type: String = ""
+# --- BPM 变化点 ---
+var bpm_placement: bool = false		# 处于「左键单击轨道设置 BPM 变化点」模式
+var editing_bpm_index: int = -1		# 正在编辑数值的变化点下标（由主控制器通过 LineEdit 编辑）
 # --- 特效放置 ---
 var effect_placement: bool = false		# 处于「两次点击定区间」的放置模式
 var selected_effect_index: int = -1
@@ -115,7 +118,8 @@ func _zoom_at(anchor_y: float, factor: float) -> void:
 	emit_signal("scroll_changed")
 
 func _draw() -> void:
-	VisualRenderer.draw_all(self, _geom, selected_index, selected_effect_index)
+	VisualRenderer.draw_all(self, _geom, selected_index, selected_effect_index,
+		editing_bpm_index)
 
 
 
@@ -137,15 +141,22 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				_on_left_click(event.position, event.ctrl_pressed or event.meta_pressed)
+				_on_left_click(event.position,
+					event.ctrl_pressed or event.meta_pressed, event.double_click)
 			MOUSE_BUTTON_RIGHT:
 				_on_right_click(event.position)
 
 func _update_cursor(pos: Vector2) -> void:
+	if bpm_placement:
+		mouse_default_cursor_shape = CURSOR_CROSS
+		return
 	if effect_placement:
 		mouse_default_cursor_shape = CURSOR_CROSS
 		return
 	if not placement_type.is_empty():
+		mouse_default_cursor_shape = CURSOR_ARROW
+		return
+	if _hit_test_bpm_value(pos) >= 0 or _hit_test_bpm_label(pos) >= 0:
 		mouse_default_cursor_shape = CURSOR_ARROW
 		return
 	# 顺序必须与 _on_left_click 的实际命中一致：长键尾 → 音符 → 特效边界 → 特效本体，
@@ -175,8 +186,14 @@ func _hit_test_effect(time_ms: int) -> int:
 func _hit_test_effect_edge(pos: Vector2) -> Dictionary:
 	return VisualHitTest.effect_edge_at(_geom, pos, ChartData.effects)
 
-# 左键点击：特效放置优先，其次检测命中音符 / 特效，最后放置新音符或取消选择
-func _on_left_click(pos: Vector2, force_place: bool) -> void:
+func _hit_test_bpm_label(pos: Vector2) -> int:
+	return VisualHitTest.bpm_label_index_at(_geom, pos, ChartData.timing_points)
+
+func _hit_test_bpm_value(pos: Vector2) -> int:
+	return VisualHitTest.bpm_value_index_at(_geom, pos, ChartData.timing_points)
+
+# 左键点击：BPM 标记 / 放置优先，其次特效放置 / 命中音符 / 特效，最后放置新音符或取消选择
+func _on_left_click(pos: Vector2, force_place: bool, double_click: bool = false) -> void:
 	var track := x_to_track(pos.x)
 	var time_ms := y_to_time(pos.y)
 
@@ -186,6 +203,22 @@ func _on_left_click(pos: Vector2, force_place: bool) -> void:
 	_drag_mode = 0
 	_drag_effect_index = -1
 	_drag_effect_mode = 0
+
+	# BPM 数值文本：双击进入编辑，单击不穿透到下方轨道
+	var bpm_value_idx := _hit_test_bpm_value(pos)
+	if bpm_value_idx >= 0:
+		if double_click:
+			emit_signal("bpm_edit_requested", bpm_value_idx)
+		return
+	# 左侧「BPM」文字：单击不穿透，右键删除由 _on_right_click 处理
+	if _hit_test_bpm_label(pos) >= 0:
+		return
+
+	if bpm_placement:
+		if pos.x < _geom.track_left():
+			return
+		_place_bpm_point_at_time(time_ms)
+		return
 
 	if effect_placement:
 		_apply_effect_placement_click(time_ms)
@@ -261,8 +294,15 @@ func _note_exists_at(track: int, time_ms: int) -> bool:
 			return true
 	return false
 
-# 右键点击：删除音符（音符优先），否则删除命中的特效
+# 右键点击：删除边栏 BPM 标记对应的变化点，否则删除音符（音符优先），再删除命中的特效
 func _on_right_click(pos: Vector2) -> void:
+	var bpm_idx := _hit_test_bpm_label(pos)
+	if bpm_idx >= 0:
+		_delete_timing_point(bpm_idx)
+		return
+	if _hit_test_bpm_value(pos) >= 0:
+		return
+
 	var track := x_to_track(pos.x)
 	var hit_idx := _hit_test_note(pos, track)
 	if hit_idx >= 0:
@@ -306,6 +346,72 @@ func _delete_note(index: int) -> void:
 
 	emit_signal("note_deleted", index)
 	queue_redraw()
+
+# --- BPM 变化点 ---
+
+## 进入 BPM 变化点放置模式（左键单击轨道放置，工具保持激活直到切换工具）
+func begin_bpm_placement() -> void:
+	cancel_effect_placement()
+	bpm_placement = true
+	mouse_default_cursor_shape = CURSOR_CROSS
+	queue_redraw()
+
+
+## 退出 BPM 变化点放置模式
+func cancel_bpm_placement() -> void:
+	if not bpm_placement:
+		return
+	bpm_placement = false
+	mouse_default_cursor_shape = CURSOR_ARROW
+	queue_redraw()
+
+
+## 设置正在编辑数值的变化点下标（-1 表示没有）；绘制时隐藏该点的数值文本
+func set_editing_bpm_index(index: int) -> void:
+	editing_bpm_index = index
+	queue_redraw()
+
+
+## 指定时间处变化点数值框（横线左上方）的局部矩形
+func bpm_value_rect_for_time(time_ms: int) -> Rect2:
+	return _geom.bpm_value_rect(time_to_y(float(time_ms)))
+
+
+## 在点击时间放置 BPM 变化点：吸附到分段量化网格，同一时间复用已有变化点
+func _place_bpm_point_at_time(time_ms: int) -> void:
+	var click_time := _snap_time(maxi(time_ms, 0))
+	var index := _timing_point_index_at(click_time)
+	var is_new := false
+	if index < 0:
+		EditorState.push_undo_state()
+		ChartData.timing_points.append(
+			ChartDefs.make_timing_point(click_time, ChartData.bpm))
+		ChartDefs.sort_timing_points(ChartData.timing_points)
+		index = _timing_point_index_at(click_time)
+		is_new = true
+	emit_signal("bpm_point_placed", index, is_new)
+	queue_redraw()
+
+
+func _timing_point_index_at(time_ms: int) -> int:
+	for i in range(ChartData.timing_points.size()):
+		if int(ChartData.timing_points[i].get("time", 0)) == time_ms:
+			return i
+	return -1
+
+
+func _delete_timing_point(index: int) -> void:
+	if index < 0 or index >= ChartData.timing_points.size():
+		return
+	EditorState.push_undo_state()
+	ChartData.timing_points.remove_at(index)
+	if editing_bpm_index == index:
+		editing_bpm_index = -1
+	elif editing_bpm_index > index:
+		editing_bpm_index -= 1
+	emit_signal("bpm_point_deleted", index)
+	queue_redraw()
+
 
 # --- 特效 ---
 
@@ -508,6 +614,9 @@ signal effect_start_set(index: int)
 signal effect_end_set(index: int)
 signal effect_adjusted(index: int)
 signal effect_deleted(index: int)
+signal bpm_point_placed(index: int, is_new: bool)
+signal bpm_edit_requested(index: int)
+signal bpm_point_deleted(index: int)
 
 func select_note(index: int) -> void:
 	selected_index = index

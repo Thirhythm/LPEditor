@@ -46,7 +46,8 @@ func test_jittering_scroll_moves_mapping() -> void:
 func test_x_to_track_clamps_to_track_range() -> void:
 	var geom := _make_geometry()
 	assert_eq(geom.x_to_track(0.0), 1)
-	assert_eq(geom.x_to_track(200.0), 2, "800/4=200 → 第二条轨道")
+	assert_eq(geom.x_to_track(200.0), 1, "左侧边栏内仍按第一条轨道处理")
+	assert_eq(geom.x_to_track(236.0), 2, "800 宽扣除左右各 48 边栏后每轨 176 → 224 起为第二条轨道")
 	assert_eq(geom.x_to_track(-50.0), 1, "左侧越界回落到第一条轨道")
 	assert_eq(geom.x_to_track(9999.0), ChartDefs.NUM_TRACKS, "右侧越界回落到最后一条轨道")
 
@@ -54,9 +55,26 @@ func test_x_to_track_clamps_to_track_range() -> void:
 func test_track_to_x_range_is_centered() -> void:
 	var geom := _make_geometry()
 	var range := geom.track_to_x_range(2)
-	assert_eq(range["left"], 200.0)
+	assert_eq(range["left"], 224.0)
 	assert_eq(range["right"], 400.0)
-	assert_eq(range["mid"], 300.0)
+	assert_eq(range["mid"], 312.0)
+	assert_eq(geom.track_to_x_range(1)["left"], VisualGeometry.SIDEBAR_WIDTH,
+		"第一条轨道从左侧边栏右边开始")
+	assert_eq(geom.track_right(), 800.0 - VisualGeometry.SIDEBAR_WIDTH,
+		"右侧边栏与左侧等宽，供小节标号使用")
+
+
+func test_bpm_label_and_value_rects_are_separate() -> void:
+	var geom := _make_geometry()
+	var line_y := 100.0
+	var label_rect := geom.bpm_label_rect(line_y)
+	var value_rect := geom.bpm_value_rect(line_y)
+	assert_true(label_rect.has_point(Vector2(20, line_y)), "边栏内命中 BPM 文字")
+	assert_false(label_rect.has_point(value_rect.position + value_rect.size * 0.5),
+		"数值框在轨道区内，不与边栏文字重叠")
+	assert_true(value_rect.end.y < line_y, "数值框在横线上方")
+	assert_eq(value_rect.position.x, VisualGeometry.SIDEBAR_WIDTH
+		+ VisualGeometry.BPM_VALUE_BOX_OFFSET_X)
 
 
 func test_visible_range_surrounds_scroll_time() -> void:

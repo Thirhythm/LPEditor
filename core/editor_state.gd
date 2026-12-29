@@ -44,11 +44,12 @@ static func clamp_scroll() -> void:
 	scroll_time = clampi(scroll_time, 0, ChartData.get_max_scroll_time())
 
 
-## 量化网格吸附（snap_enabled 关闭时原样返回）
+## 量化网格吸附（snap_enabled 关闭时原样返回）；存在 BPM 变化点时按分段 BPM 吸附
 static func snap_time(time_ms: int) -> int:
 	if not snap_enabled:
 		return time_ms
-	return ChartDefs.snap_time(time_ms, ChartData.bpm, quantize_denominator)
+	return ChartDefs.snap_time_with_timing_points(
+		time_ms, ChartData.bpm, ChartData.timing_points, quantize_denominator)
 
 
 # --- 撤销 / 重做 ---

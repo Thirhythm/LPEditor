@@ -21,7 +21,7 @@ static func note_index_at(geom: VisualGeometry, pos: Vector2, track: int,
 	# 纵向若也取半个轨道宽，轨道随窗口拉宽后容差会大到几百毫秒，同轨道的远处音符会被误命中。
 	var hit_x: float = track_w * 0.5
 	var hit_y: float = maxf(track_w * 0.2, VisualRenderer.MIN_NOTE_HEIGHT) * 0.5 + 4.0
-	var mid_x: float = (track - 1) * track_w + track_w / 2.0
+	var mid_x: float = geom.track_left() + (track - 1) * track_w + track_w / 2.0
 
 	for ni in range(notes.size() - 1, -1, -1):
 		var note: Dictionary = notes[ni]
@@ -47,7 +47,7 @@ static func note_index_at(geom: VisualGeometry, pos: Vector2, track: int,
 static func hold_tail_index_at(geom: VisualGeometry, pos: Vector2, track: int,
 		notes: Array[Dictionary]) -> int:
 	var track_w: float = geom.track_width()
-	var mid_x: float = (track - 1) * track_w + track_w / 2.0
+	var mid_x: float = geom.track_left() + (track - 1) * track_w + track_w / 2.0
 	if absf(pos.x - mid_x) > track_w * 0.5:
 		return -1
 	for ni in range(notes.size() - 1, -1, -1):
@@ -96,3 +96,23 @@ static func effect_edge_at(geom: VisualGeometry, pos: Vector2,
 		if d_end <= radius:
 			return {"index": ei, "mode": 3}
 	return {}
+
+
+## 命中左侧边栏中的「BPM」文字，返回变化点下标；未命中返回 -1
+static func bpm_label_index_at(geom: VisualGeometry, pos: Vector2,
+		points: Array[Dictionary]) -> int:
+	for i in range(points.size() - 1, -1, -1):
+		var y := geom.time_to_y(float(points[i].get("time", 0) as int))
+		if geom.bpm_label_rect(y).has_point(pos):
+			return i
+	return -1
+
+
+## 命中横线上方的 BPM 数值文本，返回变化点下标；未命中返回 -1
+static func bpm_value_index_at(geom: VisualGeometry, pos: Vector2,
+		points: Array[Dictionary]) -> int:
+	for i in range(points.size() - 1, -1, -1):
+		var y := geom.time_to_y(float(points[i].get("time", 0) as int))
+		if geom.bpm_value_rect(y).has_point(pos):
+			return i
+	return -1

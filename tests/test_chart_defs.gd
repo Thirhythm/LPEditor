@@ -40,6 +40,74 @@ func test_snap_ms_scales_with_denominator() -> void:
 	assert_eq(ChartDefs.snap_ms(120.0, 8), 62.5)
 
 
+# --- 可变 BPM（TimingPoints）---
+
+func test_make_timing_point_clamps_time_and_sanitizes_bpm() -> void:
+	var point := ChartDefs.make_timing_point(-5, 128.5)
+	assert_eq(point["time"], 0)
+	assert_eq(point["bpm"], 128.5)
+	assert_eq(ChartDefs.make_timing_point(100, -1.0)["bpm"], ChartDefs.DEFAULT_BPM)
+
+
+func test_normalize_timing_points_sorts_dedupes_and_skips_bad_items() -> void:
+	var points := ChartDefs.normalize_timing_points([
+		{"time": 2000, "bpm": 150},
+		{"time": 1000, "bpm": 120},
+		{"time": 2000, "bpm": 160},
+		{"time": -50, "bpm": 90},
+		{"time": "bad", "bpm": 100},
+		{"time": 3000, "bpm": 0},
+		"not a dict",
+	])
+	assert_eq(points.size(), 3)
+	assert_eq(points[0]["time"], 0)
+	assert_eq(points[1]["time"], 1000)
+	assert_eq(points[1]["bpm"], 120.0)
+	assert_eq(points[2]["time"], 2000)
+	assert_eq(points[2]["bpm"], 160.0, "同一时间保留后出现的那个")
+
+
+func test_bpm_at_uses_last_timing_point_not_after_time() -> void:
+	var points: Array[Dictionary] = [
+		ChartDefs.make_timing_point(1000, 120.0),
+		ChartDefs.make_timing_point(2000, 180.0),
+	]
+	assert_eq(ChartDefs.bpm_at(points, 999, 80.0), 80.0)
+	assert_eq(ChartDefs.bpm_at(points, 1000, 80.0), 120.0, "变化点时刻即生效")
+	assert_eq(ChartDefs.bpm_at(points, 1999, 80.0), 120.0)
+	assert_eq(ChartDefs.bpm_at(points, 2500, 80.0), 180.0)
+
+
+func test_snap_with_timing_points_restarts_grid_at_each_change() -> void:
+	# 前段 120 BPM（1/4 量化 = 125ms，锚点 0）；1000ms 起 60 BPM（250ms，锚点 1000）
+	var points: Array[Dictionary] = [ChartDefs.make_timing_point(1000, 60.0)]
+	assert_eq(ChartDefs.snap_time_with_timing_points(190, 120.0, points, 4), 250)
+	assert_eq(ChartDefs.snap_time_with_timing_points(1120, 120.0, points, 4), 1000,
+		"新段从变化点重新起拍")
+	assert_eq(ChartDefs.snap_time_with_timing_points(1380, 120.0, points, 4), 1500)
+
+
+func test_timing_segments_split_ranges_left_closed_right_open() -> void:
+	var points: Array[Dictionary] = [
+		ChartDefs.make_timing_point(1000, 60.0),
+		ChartDefs.make_timing_point(3000, 120.0),
+	]
+	var segments := ChartDefs.timing_segments(points, 80.0)
+	assert_eq(segments.size(), 3)
+	assert_eq(segments[0]["end"], 1000)
+	assert_eq(segments[0]["bpm"], 80.0)
+	assert_eq(segments[1]["start"], 1000)
+	assert_eq(segments[1]["end"], 3000)
+	assert_eq(segments[1]["anchor"], 1000)
+	assert_eq(segments[2]["start"], 3000)
+	assert_eq(segments[2]["bpm"], 120.0)
+
+
+func test_format_bpm_always_has_two_decimals() -> void:
+	assert_eq(ChartDefs.format_bpm(80.0), "80.00")
+	assert_eq(ChartDefs.format_bpm(128.5), "128.50")
+
+
 func test_quantize_index_mapping_round_trips() -> void:
 	for denominator in ChartDefs.QUANTIZE_DENOMINATORS:
 		var index := ChartDefs.quantize_index_for(denominator)

@@ -17,7 +17,7 @@ tests/   针对 core 与可测 UI 逻辑的测试套件
 
 | 类 | 职责 | 关键成员 |
 | --- | --- | --- |
-| `core/chart_data.gd`（`ChartData`） | 一份谱面文档 | 元数据（`title` / `artist` / `vocalist` / `illustrator` / `creator` / `difficulty` / `version` / `bpm` / `preview_ms` / `preview_end_ms` / `crystal` / `chapter`）、`notes` / `effects` / `audio_path` / `jacket_path` / `audio_duration_ms` / `waveform_samples` / `waveform_mips` / `current_file_path`，`to_dict()` / `load_from_dict()` / `get_max_scroll_time()` / `capture_snapshot()` / `set_audio_analysis()` / `get_waveform_mip()` |
+| `core/chart_data.gd`（`ChartData`） | 一份谱面文档 | 元数据（`title` / `artist` / `vocalist` / `illustrator` / `creator` / `difficulty` / `version` / `bpm` / `preview_ms` / `preview_end_ms` / `crystal` / `chapter`）、`timing_points` / `notes` / `effects` / `audio_path` / `jacket_path` / `audio_duration_ms` / `waveform_samples` / `waveform_mips` / `current_file_path`，`to_dict()` / `load_from_dict()` / `get_max_scroll_time()` / `capture_snapshot()` / `set_audio_analysis()` / `get_waveform_mip()` |
 | `core/editor_state.gd`（`EditorState`） | 一次编辑会话 | `scroll_time` / `px_per_ms` / `quantize_denominator` / `snap_enabled` / `selected_notes`，`push_undo_state()` / `undo()` / `redo()` / `clamp_scroll()` / `snap_time()` / `mark_saved()` / `is_dirty()` |
 
 选择「类静态成员」而不是 autoload 的原因：
@@ -179,7 +179,16 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 按下时压一次撤销点，拖动过程中直接改 `ChartData.effects` 并重绘，松开时用
 `effect_adjusted` 通知主控制器刷新面板与状态栏（只是点了一下没真拖动则不通知）。
 
-## 6. visual 拆分
+## 6. 可变 BPM（TimingPoints）
+
+工具栏「行为 → 曲速」进入 BPM 变化点放置模式（工具保持激活直到切换工具），左键点击轨道在吸附后的位置放置变化点并立即进入内联编辑。变化点保存在 `ChartData.timing_points`，序列化为顶层 `TimingPoints`（每项 `{ "time": 毫秒, "bpm": 值 }`，按时间升序、同一时间只保留一个）并纳入撤销快照。
+
+- 分段规则：全局 `General.BPM` 只作用于第一个变化点之前；每个变化点在自身时间处生效，直到下一个变化点（左闭右开，每段在变化点处重新起拍）。
+- 生效范围：轨道区网格线与音符 / 特效 / 变化点吸附走分段 BPM（`ChartDefs.timing_segments()` / `EditorState.snap_time()`）；小节标号仍按全局 BPM 连续计算。
+- 绘制：`VisualRenderer._draw_bpm_points()` 画橙色横线（只跨轨道区，不压两侧 48px 等宽边栏）、左侧边栏中的「BPM」文字（同一横线高度）以及横线左上方的两位小数数值；右侧边栏放小节标号。边栏底色沿用轨道区背景色，轨道几何由 `VisualGeometry.track_left()` / `track_right()` / `track_width()` 统一扣除左右边栏。
+- 交互：点击数值文本（双击）进入 `PreviewLayer/BpmValueEdit` 内联编辑；放置后默认值为 `ChartData.bpm`。Enter 或点击编辑框外区域应用并退出，Esc 或非法 / 非正输入恢复原值；同一时间再次点击会复用已有变化点而不会新增。右键点击边栏「BPM」文字删除该变化点。新变化点放置时压一次撤销点，随后在同一编辑过程中改值不再重复压栈。
+
+## 7. visual 拆分
 
 原 `visual.gd`（530 行）按职责拆为：
 
@@ -195,7 +204,7 @@ EditorVisual.begin_effect_placement(index)     光标变十字，进入放置模
 > 音符绘制按类型分派：长键画竖条加头尾把手，其余（tap / drag / release / heart）
 > 统一画矩形，彼此只有配色不同 —— heart 用的是 `#700f0f`。
 
-## 7. 文件读写
+## 8. 文件读写
 
 `core/chart_io.gd`（`ChartIO`）承担 `.lp` 的读写与 `.lpz` 打包，全部返回
 `{ ok, error }` / `{ ok, error, data }`，由 `MainEditor` 决定提示方式。
@@ -254,7 +263,7 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
 「保存后继续」通过 `_pending_action` 实现：待续操作在弹窗时挂起，`_do_save()` 成功、
 另存为对话框完成时才执行；保存失败或另存为被取消则作废。
 
-## 8. 目录迁移对照（本次重构）
+## 9. 目录迁移对照（本次重构）
 
 | 旧路径 | 新路径 |
 | --- | --- |
@@ -273,7 +282,7 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
 
 脚本 uid 在移动中保持不变，因此场景中的 `ext_resource` 引用依然有效（同时已同步 `path` 字段）。
 
-## 9. 主题与样式（Studio Slate）
+## 10. 主题与样式（Studio Slate）
 
 界面采用「录音棚静灰」主题：中性深色、低饱和、2–4px 小圆角、1px 硬边框，强调色 `#58c4dd` 只用于焦点、选中指示与播放头，颜色留给轨道区的音符与特效。
 
@@ -292,7 +301,7 @@ Preview / PreviewEnd / Crystal / Chapter / JacketPath / AudioPath
 - `ToolList` 的选中态改为 `toggle_mode` + `ButtonGroup`，`toggled` 只在按下时派发 `item_pressed`；`disabled` 只留给真正不可用的条目（如「变速」）。「添加特效」是一次性动作，`MainEditor._on_list2_item_pressed` 在触发后调用 `list2.reset_selection()` 归还选中态。
 - 背景布局：`ToolDock` 固定贴左 340px（`List` 88 + 间距 6 + `List2` 240 + 右侧留白 6，按钮不压到 1px 右分隔线，面板总宽仍与右侧 340px 的属性面板对齐），属性面板宽 340px，属性面板的 `Background` 铺满其矩形，状态栏由 `StatusBarBg` 垫底；`MainEditor._update_layout()` 以 `ToolDock` 右边缘作为轨道区左基准，轨道区 offsets 照旧。
 
-## 10. 后续可继续拆分的方向
+## 11. 后续可继续拆分的方向
 
 - `property_panel.gd`（约 530 行）可再拆出「元数据段 / 音符段 / 设置段」三个子控件；
 - `EditorVisual` 的拖拽状态机（`_drag_mode` / `_drag_note_index`）可抽成 `VisualDragController`；

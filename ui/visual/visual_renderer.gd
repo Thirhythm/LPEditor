@@ -21,32 +21,50 @@ const BAR_NUMBER_PADDING_RIGHT: float = 8.0
 const BAR_NUMBER_MIN_GAP_PX: float = 20.0
 const BAR_NUMBER_LINE_OFFSET: float = 6.0
 const BAR_NUMBER_COLOR := Color(0.75, 0.78, 0.86, 0.75)
+## BPM 变化点：橙色横线与文字
+const BPM_LINE_COLOR := Color(1.0, 0.55, 0.12, 0.95)
+const BPM_TEXT_COLOR := Color(1.0, 0.74, 0.38)
+const BPM_LABEL_FONT_SIZE: int = 12
+const BPM_VALUE_FONT_SIZE: int = 13
 
 
-## 画整块轨道区；selected_index / selected_effect_index 为当前选中项（-1 表示无选中）
+## 画整块轨道区；selected_index / selected_effect_index / editing_bpm_index 为当前选中 / 编辑项（-1 表示无）
 static func draw_all(ci: Control, geom: VisualGeometry, selected_index: int,
-		selected_effect_index: int = -1) -> void:
+		selected_effect_index: int = -1, editing_bpm_index: int = -1) -> void:
 	var w: float = ci.size.x
 	var h: float = ci.size.y
 
 	ci.draw_rect(Rect2(0, 0, w, h), BACKGROUND_COLOR, true)
-	_draw_track_columns(ci, w, h)
-	_draw_effects(ci, geom, w, h, selected_effect_index)
-	_draw_grid_lines(ci, geom, w, h)
-	_draw_notes(ci, geom, w, h, selected_index)
+	_draw_sidebar_separators(ci, geom, h)
+	_draw_track_columns(ci, geom, h)
+	_draw_effects(ci, geom, h, selected_effect_index)
+	_draw_grid_lines(ci, geom, h)
+	_draw_notes(ci, geom, h, selected_index)
 	_draw_bar_numbers(ci, geom, w, h)
-	_draw_playhead(ci, geom, w, h)
+	_draw_bpm_points(ci, geom, h, editing_bpm_index)
+	_draw_playhead(ci, geom)
 
 
 # --- 轨道与网格 ---
 
+## 左右边栏与轨道区之间的分隔线；边栏底色沿用整块轨道区的背景色
+static func _draw_sidebar_separators(ci: Control, geom: VisualGeometry, h: float) -> void:
+	var left := geom.track_left()
+	var right := geom.track_right()
+	if left > 0.0:
+		ci.draw_line(Vector2(left, 0), Vector2(left, h), SlateTokens.BORDER_SUBTLE, 1.0)
+	if right > left:
+		ci.draw_line(Vector2(right, 0), Vector2(right, h), SlateTokens.BORDER_SUBTLE, 1.0)
+
+
 ## 四条轨道的底色与编号
-static func _draw_track_columns(ci: Control, w: float, h: float) -> void:
-	var track_w: float = w / float(ChartDefs.NUM_TRACKS)
+static func _draw_track_columns(ci: Control, geom: VisualGeometry, h: float) -> void:
+	var track_w: float = geom.track_width()
+	var left: float = geom.track_left()
 	var font := ci.get_theme_default_font()
 
 	for i in range(ChartDefs.NUM_TRACKS):
-		var x0: float = i * track_w
+		var x0: float = left + i * track_w
 		var bg_alpha: float = 0.035 if i % 2 == 0 else 0.015
 		ci.draw_rect(Rect2(x0, 0, track_w, h), Color(1, 1, 1, bg_alpha), true)
 
@@ -57,43 +75,62 @@ static func _draw_track_columns(ci: Control, w: float, h: float) -> void:
 			ci.draw_line(Vector2(x0, 0), Vector2(x0, h), SlateTokens.BORDER_SUBTLE, 1.0)
 
 
-## BPM 节拍线：小节 / 拍 / 子拍三级；缩放过小时跳过挤在一起的低级线
-static func _draw_grid_lines(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
+## BPM 节拍线：小节 / 拍 / 子拍三级；存在可变 BPM 时按段绘制，每段在变化点处重新起拍；
+## 缩放过小时跳过挤在一起的低级线
+static func _draw_grid_lines(ci: Control, geom: VisualGeometry, h: float) -> void:
 	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
-	var step_ms := ChartDefs.snap_ms(ChartData.bpm, denom)
-
 	var visible := geom.visible_time_range()
-	var step_start := int(floor(float(visible["start"]) / step_ms))
-	var step_end := int(ceil(float(visible["end"]) / step_ms))
-
+	var view_start := float(visible["start"] as int)
+	var view_end := float(visible["end"] as int)
 	var px := EditorState.px_per_ms
 	var scroll := EditorState.scroll_time
-	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
-	var minor_gap_px := step_ms * px
-	var beat_gap_px := minor_gap_px * float(denom)
+	var judge_y := geom.judge_line_y()
+	var left := geom.track_left()
+	var right := geom.track_right()
+	var segments := ChartDefs.timing_segments(ChartData.timing_points, ChartData.bpm)
 
-	for step in range(step_start, step_end + 1):
-		var is_bar := step % (denom * 4) == 0
-		var is_beat := step % denom == 0
-		if not is_bar:
-			if is_beat and beat_gap_px < 3.0:
-				continue
-			if not is_beat and minor_gap_px < 2.0:
-				continue
-
-		var y := judge_y - (float(step) * step_ms - float(scroll)) * px
-		if y < 0.0 or y > h:
+	for segment in segments:
+		var seg_start := float(segment["start"] as int)
+		var seg_end := float(segment["end"] as int)
+		if seg_end <= view_start or seg_start > view_end:
 			continue
+		var step_ms := ChartDefs.snap_ms(float(segment["bpm"]), denom)
+		if step_ms <= 0.0:
+			continue
+		var anchor := float(segment["anchor"] as int)
+		var minor_gap_px := step_ms * px
+		var beat_gap_px := minor_gap_px * float(denom)
 
-		if is_bar:
-			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.75, 0.78, 0.86, 0.55), 2.0)
-		elif is_beat:
-			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.55, 0.58, 0.68, 0.42), 1.0)
-		else:
-			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
+		var range_start := maxf(seg_start, view_start - step_ms)
+		var range_end := minf(seg_end, view_end + step_ms)
+		var k_start := int(ceil((range_start - anchor) / step_ms))
+		var k_end := int(floor((range_end - anchor) / step_ms))
+
+		for k in range(k_start, k_end + 1):
+			var t := anchor + float(k) * step_ms
+			if t < seg_start or t >= seg_end:
+				continue
+			var is_bar := k % (denom * 4) == 0
+			var is_beat := k % denom == 0
+			if not is_bar:
+				if is_beat and beat_gap_px < 3.0:
+					continue
+				if not is_beat and minor_gap_px < 2.0:
+					continue
+
+			var y := judge_y - (t - float(scroll)) * px
+			if y < 0.0 or y > h:
+				continue
+
+			if is_bar:
+				ci.draw_line(Vector2(left, y), Vector2(right, y), Color(0.75, 0.78, 0.86, 0.55), 2.0)
+			elif is_beat:
+				ci.draw_line(Vector2(left, y), Vector2(right, y), Color(0.55, 0.58, 0.68, 0.42), 1.0)
+			else:
+				ci.draw_line(Vector2(left, y), Vector2(right, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
 
 
-## 小节标号：沿轨道区右缘、贴在小节线上方（该小节起始处）；1 起计数
+## 小节标号：画在右侧边栏内、贴在小节线上方（该小节起始处）；1 起计数
 static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
 	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
 	var bar_ms := ChartDefs.snap_ms(ChartData.bpm, denom) * float(denom * 4)
@@ -107,26 +144,30 @@ static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: fl
 	var first_bar := maxi(int(floor(float(visible["start"]) / bar_ms)), 0)
 	var last_bar := int(ceil(float(visible["end"]) / bar_ms))
 	var scroll := EditorState.scroll_time
-	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
+	var judge_y := geom.judge_line_y()
 	var font := ci.get_theme_default_font()
-	var text_width := w - BAR_NUMBER_PADDING_RIGHT
+	var sidebar_left := geom.track_right()
+	var text_width := maxf(w - sidebar_left - BAR_NUMBER_PADDING_RIGHT, 0.0)
 
 	for bar in range(first_bar, last_bar + 1):
 		var y := judge_y - (float(bar) * bar_ms - float(scroll)) * px
 		if y < 0.0 or y > h:
 			continue
-		ci.draw_string(font, Vector2(0, y - BAR_NUMBER_LINE_OFFSET), str(bar + 1),
+		ci.draw_string(font, Vector2(sidebar_left, y - BAR_NUMBER_LINE_OFFSET), str(bar + 1),
 			HORIZONTAL_ALIGNMENT_RIGHT, text_width, BAR_NUMBER_FONT_SIZE, BAR_NUMBER_COLOR)
 
 
 # --- 特效 ---
 
 ## 特效区间：横跨全部轨道的时间色带，画在网格线之下作为背景层
-static func _draw_effects(ci: Control, geom: VisualGeometry, w: float, h: float,
+static func _draw_effects(ci: Control, geom: VisualGeometry, h: float,
 		selected_effect_index: int) -> void:
 	var scroll := EditorState.scroll_time
 	var px := EditorState.px_per_ms
-	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
+	var judge_y := geom.judge_line_y()
+	var left := geom.track_left()
+	var right := geom.track_right()
+	var area_w := maxf(right - left, 0.0)
 	for index in range(ChartData.effects.size()):
 		var effect: Dictionary = ChartData.effects[index]
 		var effect_type: String = effect.get("type", "")
@@ -149,30 +190,31 @@ static func _draw_effects(ci: Control, geom: VisualGeometry, w: float, h: float,
 		if bottom <= top:
 			continue
 
-		ci.draw_rect(Rect2(0, top, w, bottom - top), fill, true)
+		ci.draw_rect(Rect2(left, top, area_w, bottom - top), fill, true)
 
 		# 开始 / 结束边界线（滚出视口的一侧不画）
 		if y_start >= 0.0 and y_start <= h:
-			ci.draw_line(Vector2(0, y_start), Vector2(w, y_start), border, 2.0)
+			ci.draw_line(Vector2(left, y_start), Vector2(right, y_start), border, 2.0)
 		if y_end >= 0.0 and y_end <= h:
-			ci.draw_line(Vector2(0, y_end), Vector2(w, y_end), border, 2.0)
+			ci.draw_line(Vector2(left, y_end), Vector2(right, y_end), border, 2.0)
 
 		if index == selected_effect_index:
-			ci.draw_rect(Rect2(0, top, w, bottom - top), SELECTION_COLOR, false, 2.0)
+			ci.draw_rect(Rect2(left, top, area_w, bottom - top), SELECTION_COLOR, false, 2.0)
 
 
 # --- 音符 ---
 
 ## 绘制所有可见音符
-static func _draw_notes(ci: Control, geom: VisualGeometry, w: float, h: float,
+static func _draw_notes(ci: Control, geom: VisualGeometry, h: float,
 		selected_index: int) -> void:
-	var track_w: float = w / float(ChartDefs.NUM_TRACKS)
+	var track_w: float = geom.track_width()
+	var track_left: float = geom.track_left()
 	var visible := geom.visible_time_range()
 	var view_start := visible["start"] as int
 	var view_end := visible["end"] as int
 	var scroll := EditorState.scroll_time
 	var px := EditorState.px_per_ms
-	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
+	var judge_y := geom.judge_line_y()
 	var notes := ChartData.notes
 
 	for index in range(notes.size()):
@@ -192,7 +234,7 @@ static func _draw_notes(ci: Control, geom: VisualGeometry, w: float, h: float,
 			continue
 
 		var y := judge_y - (float(head_time) - float(scroll)) * px
-		var mid_x: float = (column - 1) * track_w + track_w / 2.0
+		var mid_x: float = track_left + (column - 1) * track_w + track_w / 2.0
 		var color := ChartDefs.note_color(note_type)
 		var selected := index == selected_index
 
@@ -247,9 +289,50 @@ static func _draw_hold_note(ci: Control, y: float, tail_y: float, view_h: float,
 			SELECTION_COLOR, false, 1.5)
 
 
+# --- 可变 BPM 标记 ---
+
+## BPM 变化点：横跨轨道的橙色横线、边栏中的「BPM」文字，以及横线左上方的数值
+static func _draw_bpm_points(ci: Control, geom: VisualGeometry, h: float,
+		editing_bpm_index: int) -> void:
+	var points := ChartData.timing_points
+	if points.is_empty():
+		return
+	var left := geom.track_left()
+	var right := geom.track_right()
+	var font := ci.get_theme_default_font()
+	for index in range(points.size()):
+		var point: Dictionary = points[index]
+		var time_ms := point.get("time", 0) as int
+		var y := geom.time_to_y(float(time_ms))
+		if y < 0.0 or y > h:
+			continue
+
+		ci.draw_line(Vector2(left, y), Vector2(right, y), BPM_LINE_COLOR, 2.0)
+
+		var label_rect := geom.bpm_label_rect(y)
+		var label_ascent := font.get_ascent(BPM_LABEL_FONT_SIZE)
+		var label_descent := font.get_descent(BPM_LABEL_FONT_SIZE)
+		var label_baseline := label_rect.position.y \
+			+ (label_rect.size.y + label_ascent - label_descent) * 0.5
+		ci.draw_string(font, Vector2(0.0, label_baseline), "BPM",
+			HORIZONTAL_ALIGNMENT_CENTER, label_rect.size.x, BPM_LABEL_FONT_SIZE, BPM_TEXT_COLOR)
+
+		if index == editing_bpm_index:
+			continue
+		var value_rect := geom.bpm_value_rect(y)
+		var value_ascent := font.get_ascent(BPM_VALUE_FONT_SIZE)
+		var value_descent := font.get_descent(BPM_VALUE_FONT_SIZE)
+		var value_baseline := value_rect.position.y \
+			+ (value_rect.size.y + value_ascent - value_descent) * 0.5
+		ci.draw_string(font, Vector2(value_rect.position.x, value_baseline),
+			ChartDefs.format_bpm(float(point.get("bpm", ChartData.bpm))),
+			HORIZONTAL_ALIGNMENT_LEFT, value_rect.size.x, BPM_VALUE_FONT_SIZE, BPM_TEXT_COLOR)
+
+
 # --- 判定线 ---
 
 ## 判定线（播放头水平线）
-static func _draw_playhead(ci: Control, geom: VisualGeometry, w: float, _h: float) -> void:
+static func _draw_playhead(ci: Control, geom: VisualGeometry) -> void:
 	var y := geom.judge_line_y()
-	ci.draw_line(Vector2(0, y), Vector2(w, y), PLAYHEAD_COLOR, 2.0)
+	ci.draw_line(Vector2(geom.track_left(), y), Vector2(geom.track_right(), y),
+		PLAYHEAD_COLOR, 2.0)

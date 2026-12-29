@@ -5,10 +5,12 @@ extends Control
 
 # 工具栏条目按钮全部由 MainEditor.tscn 节点编排：
 #   List  = 音符 / 行为 分类按钮（索引 0 = 音符，1 = 行为）
-#   List2 = NoteItems（音符子类型按钮，索引 0..5）与 ActionItems（行为按钮，索引 6..7）
+#   List2 = NoteItems（音符子类型按钮，索引 0..5）与 ActionItems（行为按钮，索引 6..8）
 #           两组按当前分类切换可见性
 const ACTION_INDEX_SPEED: int = 6
-const ACTION_INDEX_ADD_EFFECT: int = 7
+const ACTION_INDEX_BPM: int = 7
+const ACTION_INDEX_ADD_EFFECT: int = 8
+const BPM_PLACEMENT_HINT: String = "左键单击轨道来设置 BPM 变化位置。"
 
 # 快捷键：G 切回选择模式，数字键切音符类型。
 # 值就是 List2/NoteItems 的条目索引（0 = 选择，1..5 与 ChartDefs.NOTE_TYPES 依次对齐）
@@ -72,6 +74,7 @@ const PREVIEW_INITIAL_MARGIN: float = 12.0
 # 预览勾选框与悬浮预览窗浮在所有图层之上（不含顶栏）
 @onready var _preview_toggle: CheckBox = $PreviewLayer/PreviewToggle
 @onready var _preview_window: PreviewWindow = $PreviewLayer/PreviewWindow
+@onready var _bpm_value_edit: LineEdit = $PreviewLayer/BpmValueEdit
 
 var _current_note_type: String = ""
 var _current_category: int = 0
@@ -80,6 +83,12 @@ var _time_label_ms: int = -1
 var _was_playing: bool = false
 var _window_frame: WindowFrame = null
 var _preview_placed: bool = false
+
+# BPM 变化点数值的内联编辑状态
+var _bpm_editing: bool = false
+var _bpm_edit_index: int = -1
+var _bpm_edit_is_new: bool = false
+var _bpm_edit_original_bpm: float = 0.0
 
 # 文件对话框与提示弹窗均为 MainEditor.tscn 场景节点，脚本只负责连接信号与填充内容
 @onready var _file_dialog_open: FileDialog = $FileDialogOpen
@@ -119,6 +128,13 @@ func _ready() -> void:
 	visual.effect_end_set.connect(_on_visual_effect_end_set)
 	visual.effect_adjusted.connect(_on_visual_effect_adjusted)
 	visual.effect_deleted.connect(_on_visual_effect_deleted)
+	visual.bpm_point_placed.connect(_on_visual_bpm_point_placed)
+	visual.bpm_edit_requested.connect(_on_visual_bpm_edit_requested)
+	visual.bpm_point_deleted.connect(_on_visual_bpm_point_deleted)
+
+	_bpm_value_edit.visible = false
+	_bpm_value_edit.focus_exited.connect(_on_bpm_edit_focus_exited)
+	_bpm_value_edit.text_submitted.connect(_on_bpm_edit_text_submitted)
 
 	ruler.playhead_moved.connect(_on_playhead_moved)
 	_preview_toggle.toggled.connect(_on_preview_toggled)
@@ -147,6 +163,8 @@ func _process(_delta: float) -> void:
 			_advance_playback()
 
 	_update_time_label()
+	if _bpm_editing:
+		_position_bpm_edit(_bpm_edit_index)
 	if audio.playing != _was_playing:
 		_update_transport_controls()
 
@@ -236,6 +254,8 @@ func _on_preview_toggled(pressed: bool) -> void:
 func _input(event: InputEvent) -> void:
 	if _window_frame.handle_input(event):
 		return
+	if _bpm_editing and _handle_bpm_edit_input(event):
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		# 焦点在文本框里时不抢按键：否则在标题 / 路径里打字，空格会触发播放、
 		# 数字和字母会切工具、放音符。带 Ctrl / Alt / Cmd 的组合键是命令不是文本，
@@ -320,6 +340,9 @@ func _on_list_item_pressed(index: int) -> void:
 	_current_note_type = ""
 	visual.placement_type = ""
 	visual.cancel_effect_placement()
+	visual.cancel_bpm_placement()
+	if status_label.text == BPM_PLACEMENT_HINT:
+		_update_status("")
 
 func _on_list2_item_pressed(index: int) -> void:
 	# 换用任何工具都先退出特效放置（已创建的特效保留，可撤销）
@@ -328,11 +351,16 @@ func _on_list2_item_pressed(index: int) -> void:
 	if _current_category != 0:
 		_current_note_type = ""
 		visual.placement_type = ""
+		if index == ACTION_INDEX_BPM:
+			_begin_bpm_tool()
+			return
+		visual.cancel_bpm_placement()
 		if index == ACTION_INDEX_ADD_EFFECT:
 			_begin_add_effect()
 			list2.reset_selection()
 		return
 
+	visual.cancel_bpm_placement()
 	_current_note_type = ChartDefs.tool_note_type(index)
 	visual.placement_type = _current_note_type
 
@@ -340,6 +368,11 @@ func _on_list2_item_pressed(index: int) -> void:
 		_update_status("选择模式")
 	else:
 		_update_status("放置: %s" % _current_note_type)
+
+## 「曲速」：进入 BPM 变化点放置模式，工具保持激活直到切换工具
+func _begin_bpm_tool() -> void:
+	visual.begin_bpm_placement()
+	_update_status(BPM_PLACEMENT_HINT)
 
 ## 「添加特效」：先建一个默认特效，再由轨道区的两次点击确定开始 / 结束位置
 func _begin_add_effect() -> void:
@@ -458,6 +491,146 @@ func _on_visual_effect_deleted(index: int) -> void:
 		property_panel.set_meta_mode()
 	_update_status("已删除特效 #%d" % index)
 
+# --- 可变 BPM 信号与内联编辑 ---
+
+func _on_visual_bpm_point_placed(index: int, is_new: bool) -> void:
+	if index < 0 or index >= ChartData.timing_points.size():
+		return
+	_begin_bpm_edit(index, is_new)
+
+func _on_visual_bpm_edit_requested(index: int) -> void:
+	if index < 0 or index >= ChartData.timing_points.size():
+		return
+	_begin_bpm_edit(index, false)
+
+func _on_visual_bpm_point_deleted(index: int) -> void:
+	if _bpm_editing:
+		if _bpm_edit_index == index:
+			_close_bpm_edit()
+		elif _bpm_edit_index > index:
+			_bpm_edit_index -= 1
+	if visual.bpm_placement:
+		_update_status(BPM_PLACEMENT_HINT)
+	else:
+		_update_status("已删除 BPM 变化点 #%d" % index)
+
+func _begin_bpm_edit(index: int, is_new: bool) -> void:
+	if index < 0 or index >= ChartData.timing_points.size():
+		return
+	var point: Dictionary = ChartData.timing_points[index]
+	_bpm_editing = true
+	_bpm_edit_index = index
+	_bpm_edit_is_new = is_new
+	_bpm_edit_original_bpm = ChartDefs.sanitize_bpm(point.get("bpm", ChartData.bpm))
+	visual.set_editing_bpm_index(index)
+	_bpm_value_edit.text = ChartDefs.format_bpm(_bpm_edit_original_bpm)
+	_bpm_value_edit.visible = true
+	_position_bpm_edit(index)
+	_bpm_value_edit.grab_focus()
+	_bpm_value_edit.select_all()
+	_update_status("输入 BPM 值后按 Enter 应用，按 Esc 取消")
+
+func _position_bpm_edit(index: int) -> void:
+	if index < 0 or index >= ChartData.timing_points.size():
+		return
+	var time_ms := int(ChartData.timing_points[index].get("time", 0))
+	var rect := visual.bpm_value_rect_for_time(time_ms)
+	var min_size := _bpm_value_edit.get_combined_minimum_size()
+	var box_size := Vector2(maxf(rect.size.x, min_size.x), maxf(rect.size.y, min_size.y))
+	var line_y := visual.time_to_y(float(time_ms))
+	var local_pos := Vector2(rect.position.x,
+		line_y - VisualGeometry.BPM_VALUE_BOX_GAP - box_size.y)
+	var parent_control := _bpm_value_edit.get_parent() as Control
+	var parent_origin := parent_control.get_global_rect().position if parent_control != null \
+		else Vector2.ZERO
+	_bpm_value_edit.position = visual.get_global_rect().position + local_pos - parent_origin
+	_bpm_value_edit.size = box_size
+
+## 编辑状态下的键盘 / 鼠标：Enter 应用、Esc 取消，点击除编辑框外区域也应用并退出
+func _handle_bpm_edit_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			_cancel_bpm_edit()
+			get_viewport().set_input_as_handled()
+			return true
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			_commit_bpm_edit()
+			get_viewport().set_input_as_handled()
+			return true
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT \
+				or event.button_index == MOUSE_BUTTON_RIGHT:
+			var mouse_pos := get_global_mouse_position()
+			if not _bpm_value_edit.get_global_rect().has_point(mouse_pos):
+				var click_in_visual := visual.get_global_rect().has_point(mouse_pos)
+				_commit_bpm_edit()
+				if click_in_visual:
+					get_viewport().set_input_as_handled()
+					return true
+	return false
+
+func _commit_bpm_edit() -> void:
+	if not _bpm_editing:
+		return
+	var index := _bpm_edit_index
+	var original := _bpm_edit_original_bpm
+	var is_new := _bpm_edit_is_new
+	var text := _bpm_value_edit.text.strip_edges()
+	var valid := false
+	var new_bpm := original
+	if text.is_valid_float():
+		var parsed := text.to_float()
+		if parsed > 0.0:
+			new_bpm = roundf(parsed * 100.0) / 100.0
+			valid = new_bpm > 0.0
+
+	_close_bpm_edit()
+	if valid and index >= 0 and index < ChartData.timing_points.size():
+		if not is_equal_approx(new_bpm, original):
+			if not is_new:
+				EditorState.push_undo_state()
+			ChartData.timing_points[index]["bpm"] = new_bpm
+	if visual.bpm_placement:
+		_update_status(BPM_PLACEMENT_HINT)
+	elif index >= 0 and index < ChartData.timing_points.size():
+		_update_status("BPM 已更新 #%d [%s]" % [
+			index,
+			ChartDefs.format_bpm(float(ChartData.timing_points[index].get("bpm", original))),
+		])
+	else:
+		_update_status("")
+	visual.queue_redraw()
+
+func _cancel_bpm_edit() -> void:
+	if not _bpm_editing:
+		return
+	# 原值尚未写入数据（新变化点在放置时已写入默认值），关闭界面即恢复原值
+	_close_bpm_edit()
+	visual.queue_redraw()
+	if visual.bpm_placement:
+		_update_status(BPM_PLACEMENT_HINT)
+	else:
+		_update_status("")
+
+func _close_bpm_edit() -> void:
+	if not _bpm_editing:
+		return
+	_bpm_editing = false
+	_bpm_edit_index = -1
+	_bpm_edit_is_new = false
+	if _bpm_value_edit.has_focus():
+		_bpm_value_edit.release_focus()
+	_bpm_value_edit.visible = false
+	visual.set_editing_bpm_index(-1)
+
+func _on_bpm_edit_focus_exited() -> void:
+	if _bpm_editing:
+		_commit_bpm_edit()
+
+func _on_bpm_edit_text_submitted(_new_text: String) -> void:
+	if _bpm_editing:
+		_commit_bpm_edit()
+
 # --- Ruler 信号 ---
 
 func _on_playhead_moved(time_ms: int) -> void:
@@ -559,6 +732,7 @@ func _redo() -> void:
 		_update_status("重做")
 
 func _after_state_restore() -> void:
+	_close_bpm_edit()
 	property_panel.set_meta_mode()
 	visual.cancel_effect_placement()
 	visual.deselect()
@@ -585,8 +759,10 @@ func _new_chart() -> void:
 	ChartData.new_chart()
 	audio.unload_audio()
 	EditorState.mark_saved()
+	_close_bpm_edit()
 	property_panel.set_meta_mode()
 	visual.cancel_effect_placement()
+	visual.cancel_bpm_placement()
 	visual.deselect()
 	ruler.set_notes(ChartData.notes)
 	_update_status("新建谱面")
@@ -611,8 +787,10 @@ func _after_chart_loaded(path: String) -> void:
 	EditorState.scroll_time = clampi(EditorState.scroll_time, 0, max_time)
 	ruler.playhead_time = clampi(ruler.playhead_time, 0, max_time)
 	ruler.update_playhead(ruler.playhead_time)
+	_close_bpm_edit()
 	property_panel.set_meta_mode()
 	visual.cancel_effect_placement()
+	visual.cancel_bpm_placement()
 	visual.deselect()
 	ruler.set_notes(ChartData.notes)
 	_update_status("")

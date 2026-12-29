@@ -205,6 +205,53 @@ func test_load_from_dict_tolerates_missing_sections() -> void:
 	assert_eq(ChartData.title, "Only Title")
 	assert_eq(ChartData.notes.size(), 0)
 	assert_eq(ChartData.bpm, ChartDefs.DEFAULT_BPM, "缺失字段回落到默认值")
+	assert_eq(ChartData.timing_points.size(), 0, "旧谱面没有 TimingPoints 时不应残留")
+
+
+# --- 可变 BPM ---
+
+func test_timing_points_round_trip_in_top_level_timing_points() -> void:
+	ChartData.timing_points.append(ChartDefs.make_timing_point(1000, 120.0))
+	ChartData.timing_points.append(ChartDefs.make_timing_point(2500, 145.5))
+
+	var data := ChartData.to_dict()
+	assert_eq((data["TimingPoints"] as Array).size(), 2)
+	assert_eq((data["TimingPoints"] as Array)[0]["time"], 1000)
+	assert_eq((data["TimingPoints"] as Array)[0]["bpm"], 120.0)
+
+	ChartData.new_chart()
+	ChartData.load_from_dict(data)
+	assert_eq(ChartData.timing_points.size(), 2)
+	assert_eq(ChartData.timing_points[1]["time"], 2500)
+	assert_eq(ChartData.timing_points[1]["bpm"], 145.5)
+
+
+func test_load_from_dict_sanitizes_timing_points() -> void:
+	ChartData.load_from_dict({"TimingPoints": [
+		{"time": "bad", "bpm": 100},
+		{"time": 500, "bpm": 0},
+		{"time": 800, "bpm": "fast"},
+		{"time": 800, "bpm": 90},
+	]})
+	assert_eq(ChartData.timing_points.size(), 1)
+	assert_eq(ChartData.timing_points[0]["time"], 800)
+	assert_eq(ChartData.timing_points[0]["bpm"], 90.0)
+
+
+func test_snapshot_restore_covers_timing_points_as_deep_copy() -> void:
+	ChartData.timing_points.append(ChartDefs.make_timing_point(100, 120.0))
+	var snapshot := ChartData.capture_snapshot()
+
+	ChartData.timing_points[0]["bpm"] = 999.0
+	ChartData.restore_snapshot(snapshot)
+	assert_eq(ChartData.timing_points[0]["bpm"], 120.0, "变化点必须进快照且为深拷贝")
+
+
+func test_to_dict_does_not_leak_timing_points() -> void:
+	ChartData.timing_points.append(ChartDefs.make_timing_point(100, 120.0))
+	var data := ChartData.to_dict()
+	(data["TimingPoints"] as Array)[0]["bpm"] = 999.0
+	assert_eq(ChartData.timing_points[0]["bpm"], 120.0)
 
 
 func test_snapshot_restore_is_a_deep_copy() -> void:

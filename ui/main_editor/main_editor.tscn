@@ -286,6 +286,10 @@ layout_mode = 2
 disabled = true
 text = "变速"
 
+[node name="BpmButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems" unique_id=2147000021]
+layout_mode = 2
+text = "曲速"
+
 [node name="EffectButton" type="Button" parent="Panel/VBoxContainer/ParkPanel/HBoxContainer/List2/ActionItems" unique_id=2147000020]
 layout_mode = 2
 text = "添加特效"
@@ -357,7 +361,7 @@ layout_mode = 0
 layout_mode = 2
 
 [node name="Track1" type="Control" parent="TrackUI/TrackArea/Generator/Tracks" unique_id=1454039064]
-custom_minimum_size = Vector2(85, 900)
+custom_minimum_size = Vector2(133, 900)
 layout_mode = 2
 
 [node name="Track2" type="Control" parent="TrackUI/TrackArea/Generator/Tracks" unique_id=248776942]
@@ -407,7 +411,7 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxEmpty_8rfj7")
 
 [node name="Track4" type="Panel" parent="TrackUI/TrackArea/Visual/Tracks" unique_id=1452375806]
-custom_minimum_size = Vector2(85, 0)
+custom_minimum_size = Vector2(133, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
@@ -434,6 +438,13 @@ layout_mode = 0
 offset_right = 360.0
 offset_bottom = 300.0
 script = ExtResource("14_preview")
+
+[node name="BpmValueEdit" type="LineEdit" parent="PreviewLayer"]
+visible = false
+layout_mode = 0
+offset_right = 76.0
+offset_bottom = 22.0
+alignment = 1
 
 [node name="FileDialogOpen" type="FileDialog" parent="." unique_id=2130995763]
 title = "Open a File"

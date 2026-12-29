@@ -41,6 +41,122 @@ const EFFECT_MIN_DURATION_MS: int = 1
 ## 轨道区标记特效区间的默认颜色（未知类型回落到这个）
 const EFFECT_COLOR: Color = Color(0.62, 0.40, 0.95)
 
+# --- 可变 BPM（TimingPoints）---
+## TimingPoints 单项格式：{ "time": 毫秒, "bpm": 值 }
+const MAX_TIMING_POINT_TIME_MS: int = 999999999
+
+
+## 新建一个 BPM 变化点（时间钳制到非负，BPM 非法时回落到默认值）
+static func make_timing_point(time_ms: int, bpm: float) -> Dictionary:
+	return {
+		"time": clampi(time_ms, 0, MAX_TIMING_POINT_TIME_MS),
+		"bpm": sanitize_bpm(bpm),
+	}
+
+
+## 整理从谱面读入的 TimingPoints：丢弃非字典 / 非数字 / 非正 BPM 项，
+## 按时间升序排列，同一时间保留后出现的那个。
+static func normalize_timing_points(raw: Variant) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not (raw is Array):
+		return result
+	for item in raw:
+		if not (item is Dictionary):
+			continue
+		var raw_time = item.get("time")
+		var raw_bpm = item.get("bpm")
+		if not (raw_time is int or raw_time is float):
+			continue
+		if not (raw_bpm is int or raw_bpm is float):
+			continue
+		var bpm_value := float(raw_bpm)
+		if bpm_value <= 0.0:
+			continue
+		var point := {
+			"time": sanitize_int(raw_time, 0, 0, MAX_TIMING_POINT_TIME_MS),
+			"bpm": bpm_value,
+		}
+		var existing_index := -1
+		for i in range(result.size()):
+			if int(result[i].get("time", 0)) == int(point["time"]):
+				existing_index = i
+				break
+		if existing_index >= 0:
+			result[existing_index] = point
+		else:
+			result.append(point)
+	sort_timing_points(result)
+	return result
+
+
+## 按时间升序排列（原地排序）
+static func sort_timing_points(points: Array[Dictionary]) -> void:
+	points.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("time", 0)) < int(b.get("time", 0)))
+
+
+## time_ms 所在的 BPM 段：{ "time": 段起点, "bpm": 生效 BPM }。
+## 段起点是时间不晚于 time_ms 的最后一个变化点；没有变化点时为 0（全局 BPM）。
+static func timing_segment_at(points: Array[Dictionary], time_ms: int,
+		base_bpm: float) -> Dictionary:
+	var anchor := 0
+	var bpm := sanitize_bpm(base_bpm)
+	for point in points:
+		var point_time := int(point.get("time", 0))
+		if point_time <= time_ms and point_time >= anchor:
+			anchor = point_time
+			bpm = sanitize_bpm(point.get("bpm", bpm))
+	return {"time": anchor, "bpm": bpm}
+
+
+## time_ms 时刻生效的 BPM（没有变化点时为全局 BPM）
+static func bpm_at(points: Array[Dictionary], time_ms: int, base_bpm: float) -> float:
+	return float(timing_segment_at(points, time_ms, base_bpm)["bpm"])
+
+
+## 分段 BPM 下的网格吸附：先取 time_ms 所在段的起点与 BPM，再按该段网格四舍五入
+static func snap_time_with_timing_points(time_ms: int, base_bpm: float,
+		points: Array[Dictionary], denominator: int) -> int:
+	var segment := timing_segment_at(points, time_ms, base_bpm)
+	var anchor := int(segment["time"])
+	var step := snap_ms(float(segment["bpm"]), denominator)
+	return anchor + int(round(float(time_ms - anchor) / step) * step)
+
+
+## 按时间顺序切分 BPM 段，供网格绘制使用。
+## 每段 { start, end, anchor, bpm }；base 段到第一个变化点（不含）为止，
+## 每个变化点从自身时间开始到下一个变化点（不含）；区间左闭右开。
+static func timing_segments(points: Array[Dictionary], base_bpm: float) -> Array[Dictionary]:
+	var segments: Array[Dictionary] = []
+	var first_time := MAX_TIMING_POINT_TIME_MS + 1
+	if not points.is_empty():
+		first_time = int(points[0].get("time", 0))
+	segments.append({
+		"start": -MAX_TIMING_POINT_TIME_MS,
+		"end": first_time,
+		"anchor": 0,
+		"bpm": sanitize_bpm(base_bpm),
+	})
+	for i in range(points.size()):
+		var point: Dictionary = points[i]
+		var start_time := int(point.get("time", 0))
+		var end_time := MAX_TIMING_POINT_TIME_MS + 1
+		if i + 1 < points.size():
+			end_time = int(points[i + 1].get("time", 0))
+		segments.append({
+			"start": start_time,
+			"end": end_time,
+			"anchor": start_time,
+			"bpm": sanitize_bpm(point.get("bpm", base_bpm)),
+		})
+	return segments
+
+
+## 轨道区显示的 BPM 文本：固定两位小数
+static func format_bpm(value: float) -> String:
+	return "%.2f" % sanitize_bpm(value)
+
+
 # --- 谱面元数据 ---
 const DEFAULT_TITLE: String = "Untitled"
 const DIFFICULTIES: Array[String] = ["EZ", "NM", "HD"]
