@@ -1,7 +1,7 @@
 class_name VisualRenderer
 extends RefCounted
 
-## 轨道编辑区的绘制：轨道底色、BPM 网格线、音符、判定线。
+## 轨道编辑区的绘制：轨道底色、BPM 网格线、音符、小节标号、判定线。
 ##
 ## 与 visual.gd 的输入 / 编辑逻辑分开：
 ## 这里只负责「给定几何换算，把当前谱面画出来」，不修改任何状态。
@@ -15,6 +15,12 @@ const SELECTION_COLOR := Color(1, 1, 1, 0.85)
 ## 特效区间的填充 / 边框透明度（颜色按类型取自 ChartDefs.effect_color()）
 const EFFECT_FILL_ALPHA: float = 0.14
 const EFFECT_BORDER_ALPHA: float = 0.85
+## 小节标号字号与右缘内边距；小节线间距小于此值时省略，避免文字挤成一片
+const BAR_NUMBER_FONT_SIZE: int = 16
+const BAR_NUMBER_PADDING_RIGHT: float = 8.0
+const BAR_NUMBER_MIN_GAP_PX: float = 20.0
+const BAR_NUMBER_LINE_OFFSET: float = 6.0
+const BAR_NUMBER_COLOR := Color(0.75, 0.78, 0.86, 0.75)
 
 
 ## 画整块轨道区；selected_index / selected_effect_index 为当前选中项（-1 表示无选中）
@@ -28,6 +34,7 @@ static func draw_all(ci: Control, geom: VisualGeometry, selected_index: int,
 	_draw_effects(ci, geom, w, h, selected_effect_index)
 	_draw_grid_lines(ci, geom, w, h)
 	_draw_notes(ci, geom, w, h, selected_index)
+	_draw_bar_numbers(ci, geom, w, h)
 	_draw_playhead(ci, geom, w, h)
 
 
@@ -84,6 +91,32 @@ static func _draw_grid_lines(ci: Control, geom: VisualGeometry, w: float, h: flo
 			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.55, 0.58, 0.68, 0.42), 1.0)
 		else:
 			ci.draw_line(Vector2(0, y), Vector2(w, y), Color(0.5, 0.53, 0.62, 0.26), 1.0)
+
+
+## 小节标号：沿轨道区右缘、贴在小节线上方（该小节起始处）；1 起计数
+static func _draw_bar_numbers(ci: Control, geom: VisualGeometry, w: float, h: float) -> void:
+	var denom := ChartDefs.sanitize_denominator(EditorState.quantize_denominator)
+	var bar_ms := ChartDefs.snap_ms(ChartData.bpm, denom) * float(denom * 4)
+	if bar_ms <= 0.0:
+		return
+	var px := EditorState.px_per_ms
+	if bar_ms * px < BAR_NUMBER_MIN_GAP_PX:
+		return
+
+	var visible := geom.visible_time_range()
+	var first_bar := maxi(int(floor(float(visible["start"]) / bar_ms)), 0)
+	var last_bar := int(ceil(float(visible["end"]) / bar_ms))
+	var scroll := EditorState.scroll_time
+	var judge_y := h * VisualGeometry.JUDGE_LINE_RATIO
+	var font := ci.get_theme_default_font()
+	var text_width := w - BAR_NUMBER_PADDING_RIGHT
+
+	for bar in range(first_bar, last_bar + 1):
+		var y := judge_y - (float(bar) * bar_ms - float(scroll)) * px
+		if y < 0.0 or y > h:
+			continue
+		ci.draw_string(font, Vector2(0, y - BAR_NUMBER_LINE_OFFSET), str(bar + 1),
+			HORIZONTAL_ALIGNMENT_RIGHT, text_width, BAR_NUMBER_FONT_SIZE, BAR_NUMBER_COLOR)
 
 
 # --- 特效 ---
